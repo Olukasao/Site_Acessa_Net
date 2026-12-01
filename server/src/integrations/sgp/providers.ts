@@ -15,7 +15,7 @@ import type { InMemoryStore } from "../../repositories/inMemoryStore.js";
 import { randomId } from "../../security/hash.js";
 import type { SgpContractRaw, SgpInvoiceRaw, SgpOccurrenceRaw, SgpUraClient } from "./sgpClient.js";
 import { mapSgpStatus, normalizeChamadoStatus } from "./statusMapper.js";
-import { mapSgpOccurrence, extractConnectionStatus, openingTimeFromProtocol, pickString } from "./sgpMapper.js";
+import { mapSgpOccurrence, extractConnectionStatus, openingTimeFromProtocol } from "./sgpMapper.js";
 import { mapSgpSignatureStatus, getSignatureStatusLabel, type SignatureStatus } from "./signatureStatusMapper.js";
 import type { OltCloudClient } from "../oltcloud/oltCloudClient.js";
 import { extractSerialFromText, getClientConnectionStatus, getEquipmentBySerial } from "../oltcloud/oltClientConnectionStatus.js";
