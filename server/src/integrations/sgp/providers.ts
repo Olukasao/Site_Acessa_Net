@@ -15,10 +15,10 @@ import type { InMemoryStore } from "../../repositories/inMemoryStore.js";
 import { randomId } from "../../security/hash.js";
 import type { SgpContractRaw, SgpInvoiceRaw, SgpOccurrenceRaw, SgpUraClient } from "./sgpClient.js";
 import { mapSgpStatus, normalizeChamadoStatus } from "./statusMapper.js";
-import { mapSgpOccurrence, extractConnectionStatus } from "./sgpMapper.js";
+import { mapSgpOccurrence, extractConnectionStatus, openingTimeFromProtocol, pickString } from "./sgpMapper.js";
 import { mapSgpSignatureStatus, getSignatureStatusLabel, type SignatureStatus } from "./signatureStatusMapper.js";
 import type { OltCloudClient } from "../oltcloud/oltCloudClient.js";
-import { getClientConnectionStatus } from "../oltcloud/oltClientConnectionStatus.js";
+import { extractSerialFromText, getClientConnectionStatus, getEquipmentBySerial } from "../oltcloud/oltClientConnectionStatus.js";
 
 export interface TicketSummaryWithRaw extends TicketSummary {
   raw: SgpOccurrenceRaw;
@@ -671,6 +671,15 @@ export class SgpBackedNetworkProvider implements NetworkProvider {
     );
     const connectionStatus = diagnosticOccurrence ? extractConnectionStatus(diagnosticOccurrence) : undefined;
 
+    // Chamado diz OFFLINE, mas a OLT (achada pelo serial do proprio chamado) mostra a ONU online DEPOIS da abertura: o
+    // texto ficou velho (o chamado segue aberto, mas a conexao ja voltou). Vale a leitura real do equipamento.
+    if (connectionStatus === "OFFLINE" && diagnosticOccurrence) {
+      const recovered = await this.tryRecoveredBySerial(contractId, diagnosticOccurrence);
+      if (recovered) {
+        return recovered;
+      }
+    }
+
     if (connectionStatus && diagnosticOccurrence) {
       const offline = connectionStatus === "OFFLINE";
       const regionIssue = offline && detectRegionIssue(diagnosticOccurrence);
@@ -787,6 +796,46 @@ export class SgpBackedNetworkProvider implements NetworkProvider {
     }
   }
 
+  /** ONU online na OLT desde depois da abertura do chamado que diz OFFLINE => status ONLINE (OLT_EQUIPMENT). Qualquer falha ou dado faltando: null (vale o chamado). */
+  private async tryRecoveredBySerial(contractId: string, occurrence: SgpOccurrenceRaw): Promise<ConnectionStatus | null> {
+    if (!this.oltCloud) {
+      return null;
+    }
+    const osText = Array.isArray((occurrence as Record<string, unknown>).ordens_servicos)
+      ? String(pickString(((occurrence as Record<string, unknown>).ordens_servicos as Record<string, unknown>[])[0] ?? {}, ["conteudo", "descricao", "observacao"]) || "")
+      : "";
+    const serial = extractSerialFromText(`${pickString(occurrence, ["conteudo", "descricao", "observacao"]) || ""} ${osText}`);
+    if (!serial) {
+      return null;
+    }
+    const openedAt = occurrenceOpenedAtLocal(occurrence);
+    if (!openedAt) {
+      return null;
+    }
+    try {
+      const device = await getEquipmentBySerial(this.oltCloud.client, serial);
+      // As duas horas sao do relogio de Sao Paulo ("YYYY-MM-DDTHH:MM"), comparadas como texto.
+      const since = device?.lastStatusUpdate ? device.lastStatusUpdate.replace(" ", "T").slice(0, 16) : "";
+      if (!device || device.status !== "ONLINE" || !since || since < openedAt) {
+        return null;
+      }
+      return {
+        contractId,
+        health: "NORMAL",
+        contractStatus: "ACTIVE",
+        onu: "ONLINE",
+        pon: "ONLINE",
+        pppoe: "ONLINE",
+        opticalSignal: "NORMAL",
+        knownIncident: false,
+        statusSource: "OLT_EQUIPMENT",
+        updatedAt: normalizeOltTimestamp(device.lastStatusUpdate) || new Date().toISOString()
+      };
+    } catch {
+      return null;
+    }
+  }
+
   private async fetchOltEquipmentStatus(contractId: string): Promise<ConnectionStatus | null> {
     if (!this.oltCloud) {
       return null;
@@ -818,6 +867,17 @@ export class SgpBackedNetworkProvider implements NetworkProvider {
       updatedAt: normalizeOltTimestamp(connection.lastStatusUpdate) || new Date().toISOString()
     };
   }
+}
+
+/** Quando o chamado foi aberto, no relogio de Sao Paulo ("YYYY-MM-DDTHH:MM"): data e hora do SGP, ou a hora que vai no protocolo. Vazio se nao der para saber. */
+function occurrenceOpenedAtLocal(occurrence: SgpOccurrenceRaw): string {
+  const date = String(pickString(occurrence, ["data_cadastro", "data"]) || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return "";
+  }
+  const clock = /(\d{1,2}):(\d{2})/.exec(String(pickString(occurrence, ["hora_cadastro", "hora"]) || ""));
+  const time = clock ? `${clock[1]!.padStart(2, "0")}:${clock[2]}` : openingTimeFromProtocol(String(pickString(occurrence, ["numero", "ocorrencia", "protocolo"]) || ""), date);
+  return time ? `${date}T${time}` : "";
 }
 
 /** OLT Cloud devolve "YYYY-MM-DD HH:MM:SS" (espaco, confirmado ao vivo) -- normaliza pro formato ISO que o resto do backend/frontend usa. */

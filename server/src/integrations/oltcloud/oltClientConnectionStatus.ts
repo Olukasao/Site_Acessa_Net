@@ -50,3 +50,24 @@ export async function getClientConnectionStatus(
     deviceCount: devices.length
   };
 }
+
+/**
+ * Numero de serie da ONU escrito no texto de um chamado de campo ("SN: HWTC79EDB2B1"). Serve para achar o equipamento na
+ * OLT Cloud quando ele nao tem o contrato cadastrado (external_client_contract_id vazio), caso em que a busca por contrato
+ * volta sem nada. So aceita o formato de serial de ONU (letras e numeros, 8 a 16 caracteres, com pelo menos uma letra e um numero).
+ */
+export function extractSerialFromText(text: string): string | null {
+  const match = /\bSN\s*[:=]?\s*([A-Za-z0-9]{8,16})\b/i.exec(text);
+  const serial = match?.[1]?.toUpperCase();
+  return serial && /[A-Z]/.test(serial) && /\d/.test(serial) ? serial : null;
+}
+
+/** Equipamento da OLT pelo serial, com o status lido agora. O filtro da API pode casar por trecho: confere igualdade exata. */
+export async function getEquipmentBySerial(client: OltCloudClient, serial: string): Promise<{ status: OltConnectionStatus; lastStatusUpdate: string | null } | null> {
+  const raw = await client.listEquipment({ serial_number: serial });
+  const device = raw.map(normalizeEquipment).find((item) => (item.serialNumber ?? "").toUpperCase() === serial);
+  if (!device) {
+    return null;
+  }
+  return { status: equipmentState(device), lastStatusUpdate: device.lastStatusUpdate };
+}

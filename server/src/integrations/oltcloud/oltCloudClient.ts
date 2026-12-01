@@ -80,6 +80,8 @@ export class OltCloudClient {
     client_pppoe?: string | undefined;
     external_client_id?: string | undefined;
     external_client_contract_id?: string | undefined;
+    /** Numero de serie da ONU (confirmado ao vivo em 2026-12-01: a API filtra por ele). Quem usa deve reconferir igualdade exata. */
+    serial_number?: string | undefined;
     olt_id?: string | undefined;
     slot?: string | undefined;
     pon?: string | undefined;

@@ -413,3 +413,47 @@ describe("SgpBackedNetworkProvider.getConnectionStatus", () => {
     });
   });
 });
+
+describe("chamado diz OFFLINE mas a ONU voltou (achada pelo serial do chamado)", () => {
+  const chamado = {
+    numero: "261201102101",
+    status: "Em execução",
+    data_cadastro: "2026-12-01",
+    conteudo: "CHAMADO CAMPO DIAGNÓSTICO: OFFLINE PRÓXIMA AÇÃO: verificar o cabo. CTO: CTO_X SN: HWTC79EDB2B1 VLAN: VLAN_2004 F/S/P: 4/14/15 RX ONU: --",
+    contrato_status: "Ativo"
+  };
+  const sgp = (ocorrencias: Record<string, unknown>[]) => ({ listOccurrencesByContract: vi.fn().mockResolvedValue(ocorrencias) }) as unknown as SgpUraClient;
+  // contrato sem equipamento cadastrado na OLT (busca por contrato vazia); busca por serial devolve a ONU
+  const olt = (onu: Record<string, unknown>) => ({ listEquipment: async (f: Record<string, string>) => (f.serial_number ? [onu] : []) }) as unknown as OltCloudClient;
+  const onu = (extra: Record<string, unknown>) => ({ serial_number: "HWTC79EDB2B1", status: "Online", last_status_update: "2026-12-01 12:33:47", ...extra });
+
+  it("ONU online na OLT depois da abertura: mostra ONLINE pela OLT, ignorando o texto do chamado", async () => {
+    const provider = new SgpBackedNetworkProvider(new MockSgpNetworkProvider(new InMemoryStore()), sgp([chamado]), { client: olt(onu({})) });
+    const status = await provider.getConnectionStatus("38433");
+    expect(status?.statusSource).toBe("OLT_EQUIPMENT");
+    expect(status?.onu).toBe("ONLINE");
+    expect(status?.health).toBe("NORMAL");
+  });
+
+  it("ONU online na OLT mas desde ANTES do chamado: continua valendo o chamado (OFFLINE)", async () => {
+    const provider = new SgpBackedNetworkProvider(new MockSgpNetworkProvider(new InMemoryStore()), sgp([chamado]), { client: olt(onu({ last_status_update: "2026-12-01 08:00:00" })) });
+    const status = await provider.getConnectionStatus("38433");
+    expect(status?.statusSource).toBe("SGP_TICKET_DIAGNOSIS");
+    expect(status?.onu).toBe("OFFLINE");
+  });
+
+  it("ONU offline na OLT, serial diferente (filtro por trecho) ou OLT fora do ar: continua valendo o chamado", async () => {
+    for (const client of [olt(onu({ status: "Offline" })), olt(onu({ serial_number: "HWTC79EDB2B100" })), { listEquipment: async () => { throw new Error("fora do ar"); } } as unknown as OltCloudClient]) {
+      const provider = new SgpBackedNetworkProvider(new MockSgpNetworkProvider(new InMemoryStore()), sgp([chamado]), { client });
+      const status = await provider.getConnectionStatus("38433");
+      expect(status?.statusSource).toBe("SGP_TICKET_DIAGNOSIS");
+      expect(status?.onu).toBe("OFFLINE");
+    }
+  });
+
+  it("chamado sem serial no texto: nada muda", async () => {
+    const semSerial = { ...chamado, conteudo: "DIAGNÓSTICO: OFFLINE verificar o cabo" };
+    const provider = new SgpBackedNetworkProvider(new MockSgpNetworkProvider(new InMemoryStore()), sgp([semSerial]), { client: olt(onu({})) });
+    expect((await provider.getConnectionStatus("38433"))?.statusSource).toBe("SGP_TICKET_DIAGNOSIS");
+  });
+});
