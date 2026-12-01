@@ -396,6 +396,20 @@ export async function registerContractRequestRoutes(app: FastifyInstance, contai
     });
   }
 
+  if (feedToken) {
+    // Leitura do roteador (somente leitura) pedida pela equipe no diagnostico do Workspace. Espera o agente interno ate ~20 s.
+    app.post("/api/integracoes/wifi/leitura", async (request) => {
+      const header = request.headers.authorization;
+      const provided = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7) : "";
+      if (!provided || !safeEqual(provided, feedToken)) {
+        throw new AppError(401, "FEED_TOKEN_REQUIRED", "Token ausente ou inválido.");
+      }
+      const contrato = String((request.body as { contrato?: unknown } | null)?.contrato ?? "").replace(/\D/g, "");
+      const result = await container.routerWifiService.staffRead(contrato);
+      return result.estado === "ok" ? { ...result, redes: result.redes.map((r) => `${r}GHz`) } : result;
+    });
+  }
+
   app.get("/admin/api/contratacoes/summary", async (request) => {
     requireAdminPermission(request, "contratacoes.read");
     return { newCount: await container.contractRequests.countNew() };

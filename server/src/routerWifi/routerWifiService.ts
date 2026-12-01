@@ -184,6 +184,20 @@ const NO_TICKET_CODES = ["CONTRACT_SUSPENDED", "CONTRACT_CANCELED"];
 const failedWithoutCustomer = (job: RouterJobRecord) =>
   isChange(job) && !job.customerConfirmation && isFinalState(job.state) && job.state !== "completed" && job.errorCode !== "ACCEPTED_NOT_VERIFIED" && !NO_TICKET_CODES.includes(job.errorCode ?? "");
 
+export type StaffReadResult =
+  | { estado: "ok"; vendor: string; model: string; redes: string[]; sessaoOnline: boolean | null }
+  | { estado: "inacessivel" | "agente_offline" | "nao_suportado" };
+
+/** Resultado de uma leitura de status para a equipe: so o que ajuda o diagnostico (sem rede, senha, IP ou MAC). */
+export function staffReadResult(job: RouterJobRecord): StaffReadResult {
+  if (job.state === "unsupported") return { estado: "nao_suportado" };
+  const r = job.result as { online?: boolean; vendor?: string | null; model?: string | null; management?: string; bands?: string[] } | null;
+  if (job.state === "completed" && r && r.management !== "unreachable" && r.management !== "offline") {
+    return { estado: "ok", vendor: r.vendor ?? "", model: r.model ?? "", redes: (r.bands ?? []).map((b) => b.replace("GHz", "")), sessaoOnline: typeof r.online === "boolean" ? r.online : null };
+  }
+  return { estado: "inacessivel" };
+}
+
 export function publicJob(job: RouterJobRecord): PublicRouterJob {
   const what = job.kind === "change_ssid" ? "o nome do Wi-Fi" : "a senha";
   return {
@@ -414,6 +428,30 @@ export class RouterWifiService {
     await this.consume(contractId, `router_wifi:status:contract:${contractId}`, STATUS_PER_CONTRACT);
     const job = await this.repo.create({ customerId, contractId, kind: "status", bands: [], secretEnc: null });
     return { available: true as const, agentOnline: true, job: publicJob(job), pendingChange };
+  }
+
+  /**
+   * Leitura SOMENTE LEITURA do roteador pedida pela equipe (diagnostico no Workspace): reaproveita leitura recente, senao cria uma
+   * tarefa de status e espera o agente por ate `waitMs`. Nunca troca nada e nao devolve senha, IP nem MAC.
+   */
+  async staffRead(contractId: string, waitMs = 20_000): Promise<StaffReadResult> {
+    if (!/^\d{1,12}$/.test(contractId)) throw new AppError(400, "VALIDATION_ERROR", "Contrato inválido.");
+    if (!this.availableFor(contractId)) return { estado: "nao_suportado" };
+    await this.expire();
+    if (!(await this.agentOnline())) return { estado: "agente_offline" };
+    let job = await this.repo.findOpen(contractId, "status");
+    if (!job) {
+      const last = await this.repo.latestFinished(contractId, "status");
+      if (last?.finishedAt && Date.now() - Date.parse(last.finishedAt) < STATUS_FRESH_MS) return staffReadResult(last);
+      job = await this.repo.create({ customerId: "staff", contractId, kind: "status", bands: [], secretEnc: null });
+    }
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+      const current = await this.repo.findById(job.id);
+      if (current && isFinalState(current.state)) return staffReadResult(current);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    return { estado: "agente_offline" };
   }
 
   /** Redes da ultima leitura concluida (sem criar tarefa). */

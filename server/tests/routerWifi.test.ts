@@ -655,4 +655,19 @@ describe("Gerenciar meu Wi-Fi - Central", () => {
     expect((await app.inject({ method: "POST", url: "/api/internal/router-agent/claim", headers: agent, payload: { agentId: "a1" }, remoteAddress: freshIp() })).statusCode).toBe(404);
     await app.close();
   });
+  it("leitura do roteador pela equipe: exige o token do feed e contrato válido; sem resposta do agente devolve 'agente_offline'", { timeout: 30_000 }, async () => {
+    const { app, container } = await setup();
+    const url = "/api/integracoes/wifi/leitura";
+    const feed = { authorization: `Bearer ${FEED_TOKEN}` };
+    expect((await app.inject({ method: "POST", url, payload: { contrato: "1001" }, remoteAddress: freshIp() })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url, headers: feed, payload: { contrato: "abc" }, remoteAddress: freshIp() })).statusCode).toBe(400);
+    // contrato fora do piloto: nem cria tarefa
+    const fora = await setup({ pilotContracts: ["9999"] });
+    expect(await fora.container.routerWifiService.staffRead("1001", 500)).toEqual({ estado: "nao_suportado" });
+    await fora.app.close();
+    // agente nunca pega a tarefa: depois da espera devolve agente_offline (e a leitura é só de status, nunca troca)
+    const r = await container.routerWifiService.staffRead("1001", 1500);
+    expect(r).toEqual({ estado: "agente_offline" });
+    await app.close();
+  });
 });
