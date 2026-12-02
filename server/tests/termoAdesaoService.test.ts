@@ -81,3 +81,30 @@ describe("findSignatureRecords", () => {
     expect(findSignatureRecords({ contratos: [{ id: 1, plano: "800" }] })).toEqual([]);
   });
 });
+
+import { mapRawSignature } from "../src/integrations/sgp/providers.js";
+
+describe("mapRawSignature (formato real do SGP Sign)", () => {
+  const raw = {
+    status: [{ status: "Assinado Aguardando Validação", observacao: "x", data_cadastro: "30/11/2026 14:24:36" }],
+    empresa: { data_assinatura: "", url_assinatura: "https://s.example/public/assinatura_eletronica/a/" },
+    data_cadastro: "30/11/2026 11:57:15",
+    id_documento: "db43b071",
+    cliente: { data_assinatura: "30/11/2026 14:24:36", url_assinatura: "https://s.example/public/assinatura_eletronica/b/" },
+    documento: { url_assinado: "", url_original: "https://s.example/public/assinatura_eletronica/db43b071/print/original/" },
+    status_atual: "Assinado Aguardando Validação",
+    tipo_documento: "Termo De Adesão"
+  };
+  it("aguardando validacao: tem original, ainda nao tem assinado", () => {
+    const s = mapRawSignature(raw, "42312");
+    expect(s).toMatchObject({ id: "db43b071", title: "Termo De Adesão", status: "awaiting_validation", signedAt: "2026-11-30" });
+    expect(s.documentUrl).toBeUndefined();
+    expect(s.originalUrl).toContain("/print/original/");
+    expect(s.signUrl).toBeUndefined();
+  });
+  it("validado: documento assinado disponivel", () => {
+    const s = mapRawSignature({ ...raw, status_atual: "Finalizado", documento: { url_assinado: "https://s.example/p/print/assinado/", url_original: "" } }, "42312");
+    expect(s.status).toBe("finished");
+    expect(s.documentUrl).toContain("/print/assinado/");
+  });
+});

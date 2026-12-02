@@ -76,6 +76,8 @@ export interface Signature {
   signedAt: string | undefined;
   signUrl: string | undefined;
   documentUrl: string | undefined;
+  /** Documento original (sem assinatura), disponivel desde que o documento e gerado. */
+  originalUrl?: string | undefined;
   /**
    * Chave de 6 digitos usada no proprio fluxo de assinatura do SGP (variavel
    * de notificacao {chave_assinatura}, confirmada na doc oficial -- ver
@@ -413,19 +415,32 @@ interface SgpSignatureRaw {
  * que a resposta real for capturada via DevTools -- ver comentario acima de
  * SgpBackedSignatureProvider.
  */
-function mapRawSignature(raw: SgpSignatureRaw, contractId: string): Signature {
-  const status = mapSgpSignatureStatus(pickString(raw, ["status", "situacao"]));
+export function mapRawSignature(raw: SgpSignatureRaw, contractId: string): Signature {
+  const obj = (value: unknown): Record<string, unknown> =>
+    value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const documento = obj(raw.documento);
+  const cliente = obj(raw.cliente);
+  // Formato REAL do SGP em /api/ura/consultacliente/ (conferido em 02/12/2026, SGP Sign): status_atual (texto),
+  // status (LISTA de historico), tipo_documento, id_documento, documento.{url_original,url_assinado}, cliente.{data_assinatura,url_assinatura}.
+  // O formato da doc "Assinaturas - Listar" (situacao, url_documento_assinado...) fica como alternativa.
+  const status = mapSgpSignatureStatus(
+    pickString(raw, ["status_atual", "situacao"]) || (typeof raw.status === "string" ? raw.status : "")
+  );
   return {
-    id: pickString(raw, ["id", "id_assinatura"]),
+    id: pickString(raw, ["id_documento", "id", "id_assinatura"]),
     contractId,
-    title: pickString(raw, ["tipo", "tipo_documento", "titulo", "documento", "descricao"]) || "Documento",
+    title: pickString(raw, ["tipo_documento", "tipo", "titulo", "descricao"]) || "Documento",
     status,
     statusLabel: getSignatureStatusLabel(status),
     createdAt: normalizeDateValue(raw.criado_em ?? raw.data_criacao ?? raw.data_cadastro) || undefined,
-    signedAt: normalizeDateValue(raw.data_assinatura ?? raw.assinado_em ?? (raw.finalizada === true ? raw.data_status : undefined)) || undefined,
-    signUrl: parseSafeHttpUrl(raw.url_assinatura ?? raw.sign_url),
-    documentUrl: parseSafeHttpUrl(raw.url_documento_assinado ?? raw.url_documento ?? raw.document_url),
-    // Doc do SGP: "Assinaturas - Listar" (id, tipo, situacao, finalizada, data_cadastro, data_status, url_*).
+    signedAt:
+      normalizeDateValue(cliente.data_assinatura ?? raw.data_assinatura ?? raw.assinado_em ?? (raw.finalizada === true ? raw.data_status : undefined)) ||
+      undefined,
+    // Link para o cliente assinar: so enquanto ele ainda nao assinou.
+    signUrl: cliente.data_assinatura ? undefined : parseSafeHttpUrl(cliente.url_assinatura ?? raw.url_assinatura ?? raw.sign_url),
+    // Documento ASSINADO: o SGP so preenche depois da validacao (antes vem vazio).
+    documentUrl: parseSafeHttpUrl(documento.url_assinado ?? raw.url_documento_assinado ?? raw.url_documento ?? raw.document_url),
+    originalUrl: parseSafeHttpUrl(documento.url_original ?? raw.url_documento_original),
     signKey: pickString(raw, ["chave_assinatura", "chave"]) || undefined
   };
 }
