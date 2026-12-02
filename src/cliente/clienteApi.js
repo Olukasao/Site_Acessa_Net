@@ -170,6 +170,14 @@ function resolveDemoRequest(method, fullPath, body) {
     return null;
   }
 
+  params = matchDemoPath("/v1/contracts/:id/termo-adesao", path);
+  if (params && method === "GET") {
+    return { contractId: params.id, available: true, accepted: null, acceptedAt: null, text: "TERMO DE ADESÃO (demonstração)\n\nEste é um texto de exemplo do modo demonstração." };
+  }
+  if (matchDemoPath("/v1/contracts/:id/termo-adesao/aceite", path)) {
+    throw new ClienteApiError(409, "DEMO_MODE", "O aceite não está disponível no modo demonstração.");
+  }
+
   params = matchDemoPath("/v1/contracts/:id/promise", path);
   if (params) {
     if (method === "GET") return null;
@@ -1056,4 +1064,14 @@ export async function submitRating({ protocol, rating, comment }) {
     method: "POST",
     body: { protocol, rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) }
   });
+}
+
+/** Termo de adesão do contrato (texto puro vindo do SGP): { available, accepted, acceptedAt, text }. */
+export async function getTermoAdesao(contractId, signal) {
+  return clienteRequest(`/v1/contracts/${encodeURIComponent(contractId)}/termo-adesao`, { signal });
+}
+
+/** Registra o aceite do termo no SGP. O servidor exige confirm:true e nunca repete um aceite já feito. */
+export async function acceptTermoAdesao(contractId) {
+  return clienteRequest(`/v1/contracts/${encodeURIComponent(contractId)}/termo-adesao/aceite`, { method: "POST", body: { confirm: true } });
 }

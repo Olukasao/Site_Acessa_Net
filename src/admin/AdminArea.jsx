@@ -221,6 +221,8 @@ const EVENT_LABELS = {
   VIEW_TICKET_DETAIL: "Detalhe do chamado",
   OPEN_TICKET: "Chamado aberto",
   REQUEST_PAYMENT_PROMISE: "Promessa de pagamento",
+  VIEW_TERMO_ADESAO: "Termo de adesão visto",
+  ACCEPT_TERMO_ADESAO: "Termo de adesão aceito",
   VIEW_NOTICES: "Avisos",
   VIEW_NETWORK_STATUS: "Status regional",
   VIEW_SIGNATURES: "Assinaturas",

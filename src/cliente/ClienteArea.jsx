@@ -67,6 +67,8 @@ import {
   getChatToken,
   getMaskedEmailForReset,
   getPaymentPromiseStatus,
+  getTermoAdesao,
+  acceptTermoAdesao,
   isValidDocument,
   listActiveNotices,
   listContractSignatures,
@@ -2868,6 +2870,7 @@ function AtendimentoPage({ categories, connection, currentTicket, loading: dataL
   const [preferredPeriod, setPreferredPeriod] = useState("");
   const [observation, setObservation] = useState("");
   const [documentsOpen, setDocumentsOpen] = useState(false);
+  const [termoOpen, setTermoOpen] = useState(false);
   // Ponto da casa capturado no passo de revisão; segue com o chamado assim que o protocolo existir.
   const [locationDraft, setLocationDraft] = useState(null);
   // O que falta preencher na revisão, por campo: { phone?: texto, period?: texto }. Mostrado em vermelho.
@@ -3117,6 +3120,10 @@ function AtendimentoPage({ categories, connection, currentTicket, loading: dataL
     }
   }
 
+  if (termoOpen) {
+    return <TermoAdesaoPage onBack={() => setTermoOpen(false)} selectedContract={selectedContract} />;
+  }
+
   if (documentsOpen) {
     return (
       <DocumentsPage
@@ -3146,7 +3153,7 @@ function AtendimentoPage({ categories, connection, currentTicket, loading: dataL
               />
             </section>
             <TicketPanel ticket={chatTicket} />
-            <DocumentsEntry onOpen={() => setDocumentsOpen(true)} />
+            <DocumentsEntry onOpen={() => setDocumentsOpen(true)} onOpenTermo={() => setTermoOpen(true)} />
             {/* Chat desativado temporariamente na abertura/acompanhamento de chamado (pedido do NOC, 2026-09-28) */}
           </div>
           <AttendanceSidebar
@@ -3228,6 +3235,7 @@ function AtendimentoPage({ categories, connection, currentTicket, loading: dataL
               financialCategories={financialCategories}
               loading={dataLoading}
               onOpenDocuments={() => setDocumentsOpen(true)}
+              onOpenTermo={() => setTermoOpen(true)}
               onSelect={(categoryId) => void handleSelectCategory(categoryId)}
               selectedCategoryId={selectedCategoryId}
               selectedContract={selectedContract}
@@ -3306,7 +3314,7 @@ function formatFileSize(bytes) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function DocumentsEntry({ onOpen }) {
+function DocumentsEntry({ onOpen, onOpenTermo }) {
   return (
     <section className="cliente-issue-section" aria-labelledby="cliente-documentos-title">
       <div className="cliente-issue-section-head">
@@ -3324,8 +3332,116 @@ function DocumentsEntry({ onOpen }) {
           </span>
           <ChevronRight size={18} className="cliente-issue-chevron" />
         </button>
+        {onOpenTermo ? (
+          <button className="cliente-issue-card tone-blue" type="button" onClick={onOpenTermo}>
+            <span className="cliente-issue-icon">
+              <FileText size={20} />
+            </span>
+            <span className="cliente-issue-copy">
+              <strong>Termo de adesão</strong>
+              <small>Leia e aceite o termo do seu contrato.</small>
+            </span>
+            <ChevronRight size={18} className="cliente-issue-chevron" />
+          </button>
+        ) : null}
       </div>
     </section>
+  );
+}
+
+function TermoAdesaoPage({ onBack, selectedContract }) {
+  const [state, setState] = useState({ loading: true, error: "", termo: null });
+  const [agree, setAgree] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [done, setDone] = useState(false);
+  const contractId = selectedContract?.id;
+
+  useEffect(() => {
+    if (!contractId) return undefined;
+    const controller = new AbortController();
+    setState({ loading: true, error: "", termo: null });
+    getTermoAdesao(contractId, controller.signal)
+      .then((termo) => setState({ loading: false, error: "", termo }))
+      .catch((caught) => {
+        if (controller.signal.aborted) return;
+        setState({ loading: false, error: resolveErrorMessage(caught, "Não foi possível carregar o termo agora."), termo: null });
+      });
+    return () => controller.abort();
+  }, [contractId]);
+
+  async function handleAccept() {
+    if (!agree || sending) return;
+    setSending(true);
+    try {
+      await acceptTermoAdesao(contractId);
+      setDone(true);
+      showToast({ tone: "success", title: "Termo aceito", message: "Seu aceite foi registrado." });
+    } catch (caught) {
+      const message = resolveErrorMessage(caught, "Não foi possível registrar o aceite.");
+      setState((current) => ({ ...current, error: message }));
+      showToast({ tone: "danger", title: "Não foi possível aceitar", message });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const { loading, error, termo } = state;
+  const alreadyAccepted = done || termo?.accepted === true;
+
+  return (
+    <div className="cliente-attendance-page">
+      <section className="cliente-attendance-flow-card">
+        <div className="cliente-attendance-card-head">
+          <span>CONTRATO {contractId}</span>
+          <h3>Termo de adesão</h3>
+          <p>Leia o termo com atenção. Ao aceitar, seu aceite fica registrado no seu contrato.</p>
+        </div>
+
+        {error ? <InlineNotice tone="danger" title="Termo de adesão" message={error} /> : null}
+        {loading ? (
+          <p><Loader2 size={16} className="cliente-spin" /> Carregando o termo...</p>
+        ) : null}
+        {!loading && !error && termo && !termo.available ? (
+          <InlineNotice tone="info" title="Termo de adesão" message="Não há termo de adesão disponível para este contrato." />
+        ) : null}
+        {termo?.available ? (
+          <div
+            className="cliente-termo-texto"
+            role="region"
+            aria-label="Texto do termo de adesão"
+            tabIndex={0}
+          >
+            {termo.text}
+          </div>
+        ) : null}
+        {alreadyAccepted ? (
+          <InlineNotice
+            tone="success"
+            title="Termo aceito"
+            message={termo?.acceptedAt && !done ? `Aceito em ${termo.acceptedAt}.` : "Seu aceite foi registrado. Obrigado!"}
+          />
+        ) : null}
+        {termo?.available && !alreadyAccepted ? (
+          <label className="cliente-termo-concordo">
+            <input type="checkbox" checked={agree} disabled={sending} onChange={(event) => setAgree(event.target.checked)} />
+            <span>Li o termo de adesão e concordo com o seu conteúdo.</span>
+          </label>
+        ) : null}
+
+        <div className="cliente-attendance-actions">
+          <button className="cliente-soft-action" disabled={sending} type="button" onClick={onBack}>
+            <ArrowLeft size={18} />
+            Voltar
+          </button>
+          {termo?.available && !alreadyAccepted ? (
+            <button className="cliente-primary-action" disabled={!agree || sending} type="button" onClick={() => void handleAccept()}>
+              {sending ? <Loader2 size={18} className="cliente-spin" /> : <Check size={18} />}
+              {sending ? "Registrando..." : "Aceitar termo"}
+            </button>
+          ) : null}
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -3657,7 +3773,7 @@ function AttendanceStepper({ currentStep }) {
   );
 }
 
-function IssueSelectionStep({ categories, financialCategories, loading, onOpenDocuments, onSelect, selectedCategoryId, selectedContract }) {
+function IssueSelectionStep({ categories, financialCategories, loading, onOpenDocuments, onOpenTermo, onSelect, selectedCategoryId, selectedContract }) {
   if (loading && !categories.length) {
     return (
       <div className="cliente-issue-grid" aria-label="Carregando opções de atendimento">
@@ -3709,7 +3825,7 @@ function IssueSelectionStep({ categories, financialCategories, loading, onOpenDo
         </div>
       </section>
 
-      <DocumentsEntry onOpen={onOpenDocuments} />
+      <DocumentsEntry onOpen={onOpenDocuments} onOpenTermo={onOpenTermo} />
     </div>
   );
 }

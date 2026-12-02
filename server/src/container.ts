@@ -69,6 +69,7 @@ import { SupportService } from "./support/supportService.js";
 import { ChatTokenService, usableChatSecret } from "./auth/chatTokenService.js";
 import { LocationService } from "./support/locationService.js";
 import { DocumentsService } from "./support/documentsService.js";
+import { TermoAdesaoService } from "./support/termoAdesaoService.js";
 import { AdminTicketService } from "./support/adminTicketService.js";
 import { PaymentPromiseService } from "./billing/paymentPromiseService.js";
 import { AdminAuthService } from "./services/adminAuthService.js";
@@ -154,6 +155,7 @@ export interface AppContainer {
   /** null = chat desligado (sem CHAT_TOKEN_SECRET valido). */
   chatTokenService: ChatTokenService | null;
   documentsService: DocumentsService;
+  termoAdesaoService: TermoAdesaoService;
   locationService: LocationService;
   routerWifiService: RouterWifiService;
   routerWifiJobs: RouterWifiRepository;
@@ -462,6 +464,7 @@ export function createContainer(configOverrides: AppConfigOverrides = {}): AppCo
   );
 
   const documentsService = new DocumentsService(store, sgpClient, config.sgp.chamado);
+  const termoAdesaoService = new TermoAdesaoService(sgpClient, rateLimiter);
   const locationService = new LocationService(locationRequests, store, sgpClient, providers.tickets, (customerId) => supportService.listTickets(customerId));
 
   const fcmForWifi = config.env === "test" || process.env.PUSH_ENABLED === "false" ? null : createFcmClient();
@@ -494,6 +497,7 @@ export function createContainer(configOverrides: AppConfigOverrides = {}): AppCo
     passwordResetService,
     supportService,
     documentsService,
+    termoAdesaoService,
     locationService,
     routerWifiService,
     routerWifiJobs,

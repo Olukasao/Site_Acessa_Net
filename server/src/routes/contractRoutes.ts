@@ -4,7 +4,7 @@ import type { AppContainer } from "../container.js";
 import { AppError } from "../errors.js";
 import { requireAuth } from "../auth/authenticate.js";
 import { OwnershipService } from "../security/ownership.js";
-import { parseParams } from "./validation.js";
+import { parseBody, parseParams } from "./validation.js";
 
 const idParams = z.object({
   id: z.string().min(1)
@@ -170,5 +170,43 @@ export async function registerContractRoutes(app: FastifyInstance, container: Ap
       metadata: { hasCurrentTicket: Boolean(ticket) }
     });
     return ticket;
+  });
+
+  app.get("/v1/contracts/:id/termo-adesao", async (request) => {
+    const auth = requireAuth(request);
+    const params = parseParams(idParams, request.params);
+    const contract = await ownership.assertContract(auth.customerId, params.id, auditContext(request, auth.cpfHash));
+    const termo = await container.termoAdesaoService.get(contract);
+    await container.centralActivityService.safeRecordAuthenticated({
+      auth,
+      request,
+      eventType: "VIEW_TERMO_ADESAO",
+      page: "termo-adesao",
+      contractId: params.id,
+      metadata: { available: termo.available, accepted: termo.accepted }
+    });
+    return termo;
+  });
+
+  app.post("/v1/contracts/:id/termo-adesao/aceite", async (request) => {
+    const auth = requireAuth(request);
+    const params = parseParams(idParams, request.params);
+    const contract = await ownership.assertContract(auth.customerId, params.id, auditContext(request, auth.cpfHash));
+    parseBody(z.object({ confirm: z.literal(true) }), request.body ?? {});
+    const result = await container.termoAdesaoService.accept(contract);
+    // Trilha do aceite: quem (cliente da sessao), qual contrato, quando e de onde (IP/aparelho).
+    request.log.info(
+      { event: "TERMO_ADESAO_ACEITO", contractId: params.id, customerId: auth.customerId, ip: request.ip, userAgent: request.headers["user-agent"] },
+      "Aceite do termo de adesao registrado"
+    );
+    await container.centralActivityService.safeRecordAuthenticated({
+      auth,
+      request,
+      eventType: "ACCEPT_TERMO_ADESAO",
+      page: "termo-adesao",
+      contractId: params.id,
+      metadata: { acceptedAt: result.acceptedAt }
+    });
+    return result;
   });
 }

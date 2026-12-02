@@ -620,6 +620,73 @@ export class SgpUraClient {
     };
   }
 
+  /**
+   * GET /api/contrato/termoaceite/{idcontrato}/ -- texto do Termo de Adesao/Aceite do contrato (doc oficial do SGP,
+   * pasta "Termo de Aceite"). A doc nao mostra o corpo da resposta: devolvemos o texto cru e o tipo, e quem chama
+   * interpreta (JSON ou HTML). Usa Basic Auth quando configurado, senao token+app na query (as duas formas da doc).
+   */
+  async getTermoAceite(contractId: string): Promise<{ contentType: string; body: string; status: number }> {
+    if (!/^\d+$/.test(contractId)) throw new AppError(400, "INVALID_CONTRACT", "Contrato invalido.");
+    this.assertCallAllowed();
+    const query = this.basicAuthorization || !this.tokenAuthFields ? "" : `?${new URLSearchParams(this.tokenAuthFields).toString()}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    try {
+      const response = await fetch(`${this.config.baseUrl}/api/contrato/termoaceite/${contractId}/${query}`, {
+        method: "GET",
+        headers: this.basicAuthorization ? { Authorization: this.basicAuthorization } : {},
+        signal: controller.signal
+      });
+      this.noteUpstream(response.status < 500);
+      const body = await response.text();
+      if (response.status >= 500 || response.status === 401 || response.status === 403) {
+        throw new AppError(502, "SGP_REQUEST_FAILED", "Nao foi possivel consultar o termo agora.", { upstreamStatus: response.status });
+      }
+      return { contentType: response.headers.get("content-type") ?? "", body, status: response.status };
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      this.noteUpstream(false);
+      throw new AppError(502, "SGP_REQUEST_FAILED", "Nao foi possivel consultar o termo agora.");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * POST /api/contrato/termoaceite/{idcontrato} (form: aceite=sim, + token/app quando nao ha Basic Auth).
+   * Sem retry: o aceite e uma declaracao do cliente e nao deve ser repetido por acidente.
+   */
+  async acceptTermoAceite(contractId: string): Promise<{ contentType: string; body: string; status: number }> {
+    if (!/^\d+$/.test(contractId)) throw new AppError(400, "INVALID_CONTRACT", "Contrato invalido.");
+    this.assertCallAllowed();
+    const form = new URLSearchParams({ ...(this.basicAuthorization ? {} : (this.tokenAuthFields ?? {})), aceite: "sim" });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    try {
+      const response = await fetch(`${this.config.baseUrl}/api/contrato/termoaceite/${contractId}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          ...(this.basicAuthorization ? { Authorization: this.basicAuthorization } : {})
+        },
+        body: form.toString(),
+        signal: controller.signal
+      });
+      this.noteUpstream(response.status < 500);
+      const body = await response.text();
+      if (response.status >= 500 || response.status === 401 || response.status === 403) {
+        throw new AppError(502, "SGP_REQUEST_FAILED", "Nao foi possivel registrar o aceite agora.", { upstreamStatus: response.status });
+      }
+      return { contentType: response.headers.get("content-type") ?? "", body, status: response.status };
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      this.noteUpstream(false);
+      throw new AppError(502, "SGP_REQUEST_FAILED", "Nao foi possivel registrar o aceite agora.");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** Janela de 1 minuto compartilhada: devolve o contador atual ja incrementado. */
   private tick(kind: "total" | "lookups") {
     const now = Date.now();

@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from "vitest";
+import { InMemoryRateLimiter } from "../src/auth/rateLimiter.js";
+import { TermoAdesaoService, htmlToText, parseTermoResponse } from "../src/support/termoAdesaoService.js";
+
+describe("htmlToText", () => {
+  it("tira tags, scripts e entidades e mantem os paragrafos", () => {
+    const t = htmlToText("<style>x{}</style><h1>TERMO</h1><p>Eu &amp; voc&ecirc;</p><script>alert(1)</script><p>Fim&nbsp;&#233;</p>");
+    expect(t).not.toMatch(/alert|style|<|x\{\}/);
+    expect(t).toContain("TERMO");
+    expect(t).toContain("Eu & voc&ecirc;");
+    expect(t.split("\n\n").length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("parseTermoResponse", () => {
+  it("HTML simples: disponivel e sem informacao de aceite", () => {
+    const r = parseTermoResponse("3005", 200, "text/html", "<p>Clausula 1</p>");
+    expect(r).toMatchObject({ available: true, accepted: null, text: "Clausula 1" });
+  });
+  it("JSON com campo de aceite", () => {
+    const r = parseTermoResponse("3005", 200, "application/json", JSON.stringify({ termo: "<p>Texto</p>", aceito: "sim", data_aceite: "2026-12-01" }));
+    expect(r).toMatchObject({ available: true, accepted: true, acceptedAt: "2026-12-01", text: "Texto" });
+  });
+  it("vazio ou 404: indisponivel", () => {
+    expect(parseTermoResponse("1", 200, "text/html", "  ").available).toBe(false);
+    expect(parseTermoResponse("1", 404, "text/html", "nao existe").available).toBe(false);
+  });
+});
+
+describe("TermoAdesaoService.accept", () => {
+  const mk = (get: { status: number; body: string }, accept = { status: 200, body: "ok" }) => {
+    const sgp = {
+      getTermoAceite: vi.fn(async () => ({ contentType: "text/html", ...get })),
+      acceptTermoAceite: vi.fn(async () => ({ contentType: "text/plain", ...accept }))
+    };
+    return { sgp, service: new TermoAdesaoService(sgp, new InMemoryRateLimiter()) };
+  };
+
+  it("aceita quando ha termo e registra no SGP", async () => {
+    const { sgp, service } = mk({ status: 200, body: "<p>Termo</p>" });
+    const r = await service.accept({ id: "3005" });
+    expect(r.accepted).toBe(true);
+    expect(sgp.acceptTermoAceite).toHaveBeenCalledWith("3005");
+  });
+  it("nao aceita sem termo", async () => {
+    const { sgp, service } = mk({ status: 404, body: "" });
+    await expect(service.accept({ id: "3005" })).rejects.toMatchObject({ code: "TERMO_NOT_AVAILABLE" });
+    expect(sgp.acceptTermoAceite).not.toHaveBeenCalled();
+  });
+  it("nao repete aceite ja registrado", async () => {
+    const { sgp, service } = mk({ status: 200, body: JSON.stringify({ termo: "T", aceito: true }) });
+    await expect(service.accept({ id: "3005" })).rejects.toMatchObject({ code: "TERMO_ALREADY_ACCEPTED" });
+    expect(sgp.acceptTermoAceite).not.toHaveBeenCalled();
+  });
+  it("erro do SGP no aceite vira erro, nao sucesso", async () => {
+    const { service } = mk({ status: 200, body: "<p>T</p>" }, { status: 400, body: "erro" });
+    await expect(service.accept({ id: "3005" })).rejects.toMatchObject({ code: "TERMO_ACCEPT_FAILED" });
+  });
+});
