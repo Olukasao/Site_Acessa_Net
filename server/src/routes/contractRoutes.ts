@@ -191,6 +191,10 @@ export async function registerContractRoutes(app: FastifyInstance, container: Ap
   app.post("/v1/contracts/:id/termo-adesao/aceite", async (request) => {
     const auth = requireAuth(request);
     const params = parseParams(idParams, request.params);
+    // Desligado por padrao ate validarmos o termo com o SGP (TERMO_ACEITE_ENABLED=true liga).
+    if (process.env.TERMO_ACEITE_ENABLED !== "true") {
+      throw new AppError(403, "TERMO_ACEITE_DISABLED", "O aceite do termo ainda nao esta disponivel.");
+    }
     const contract = await ownership.assertContract(auth.customerId, params.id, auditContext(request, auth.cpfHash));
     parseBody(z.object({ confirm: z.literal(true) }), request.body ?? {});
     const result = await container.termoAdesaoService.accept(contract);

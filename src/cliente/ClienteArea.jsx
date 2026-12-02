@@ -3368,6 +3368,9 @@ function DocumentsEntry({ onOpen, onOpenTermo }) {
   );
 }
 
+/** Aceite desligado até confirmarmos qual termo o SGP devolve e se ele informa quem já aceitou (sem isso, todo cliente antigo veria "aceitar"). */
+const TERMO_ACEITE_ENABLED = false;
+
 function TermoAdesaoPage({ onBack, selectedContract }) {
   const [state, setState] = useState({ loading: true, error: "", termo: null });
   const [agree, setAgree] = useState(false);
@@ -3438,7 +3441,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
         <div className="cliente-attendance-card-head">
           <span>CONTRATO {contractId}</span>
           <h3>Termo de adesão</h3>
-          <p>Leia o termo com atenção. Ao aceitar, seu aceite fica registrado no seu contrato.</p>
+          <p>{TERMO_ACEITE_ENABLED ? "Leia o termo com atenção. Ao aceitar, seu aceite fica registrado no seu contrato." : "Leia o termo do seu contrato."}</p>
         </div>
 
         {signed ? (
@@ -3486,10 +3489,10 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
             message={termo?.acceptedAt && !done ? `Aceito em ${termo.acceptedAt}.` : "Seu aceite foi registrado. Obrigado!"}
           />
         ) : null}
-        {!alreadyAccepted && termo?.available && localDate ? (
+        {TERMO_ACEITE_ENABLED && !alreadyAccepted && termo?.available && localDate ? (
           <InlineNotice tone="info" title="Aceite anterior" message={`Você já aceitou este termo por este aparelho em ${localDate}.`} />
         ) : null}
-        {termo?.available && !alreadyAccepted ? (
+        {TERMO_ACEITE_ENABLED && termo?.available && !alreadyAccepted ? (
           <label className="cliente-termo-concordo">
             <input type="checkbox" checked={agree} disabled={sending} onChange={(event) => setAgree(event.target.checked)} />
             <span>Li o termo de adesão e concordo com o seu conteúdo.</span>
@@ -3501,7 +3504,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
             <ArrowLeft size={18} />
             Voltar
           </button>
-          {termo?.available && !alreadyAccepted ? (
+          {TERMO_ACEITE_ENABLED && termo?.available && !alreadyAccepted ? (
             <button className="cliente-primary-action" disabled={!agree || sending} type="button" onClick={() => void handleAccept()}>
               {sending ? <Loader2 size={18} className="cliente-spin" /> : <Check size={18} />}
               {sending ? "Registrando..." : "Aceitar termo"}
