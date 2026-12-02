@@ -27,6 +27,17 @@ describe("parseTermoResponse", () => {
   });
 });
 
+describe("parseTermoResponse (formato real do SGP)", () => {
+  it("aceite_status false = ainda nao aceitou", () => {
+    const r = parseTermoResponse("3005", 200, "application/json", JSON.stringify({ aceite_status: false, aceite_data: "", html: "<html><head><title>T</title></head><body><p>Texto do termo</p></body></html>" }));
+    expect(r).toMatchObject({ available: true, accepted: false, acceptedAt: null, text: "Texto do termo" });
+  });
+  it("aceite_status true com data = ja aceitou", () => {
+    const r = parseTermoResponse("3005", 200, "application/json", JSON.stringify({ aceite_status: true, aceite_data: "2025-03-01 10:00", html: "<p>Termo</p>" }));
+    expect(r).toMatchObject({ accepted: true, acceptedAt: "2025-03-01 10:00" });
+  });
+});
+
 describe("TermoAdesaoService.accept", () => {
   const mk = (get: { status: number; body: string }, accept = { status: 200, body: "ok" }) => {
     const sgp = {

@@ -58,9 +58,10 @@ export function parseTermoResponse(contractId: string, status: number, contentTy
         return "";
       };
       text = pick(["termo", "texto", "conteudo", "html", "termoaceite", "termo_aceite", "msg", "mensagem"]);
-      const flag = json["aceito"] ?? json["aceite"] ?? json["ja_aceitou"];
+      // Resposta real do SGP (conferida em 02/12/2026): aceite_status (bool), aceite_data, aceite_ip, aceite_metodo, aceite_hash, html.
+      const flag = json["aceite_status"] ?? json["aceito"] ?? json["aceite"] ?? json["ja_aceitou"];
       if (flag !== undefined && flag !== null && flag !== "") accepted = YES.has(String(flag).trim().toLowerCase());
-      const when = pick(["data_aceite", "aceite_data", "dataaceite", "aceito_em"]);
+      const when = pick(["aceite_data", "data_aceite", "dataaceite", "aceito_em"]);
       acceptedAt = when || null;
       if (acceptedAt && accepted === null) accepted = true;
     } catch {
