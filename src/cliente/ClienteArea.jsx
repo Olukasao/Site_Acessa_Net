@@ -2755,6 +2755,7 @@ function signatureStatusDescription(status) {
 
 function PlanoPage({ contract, customer }) {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [termoOpen, setTermoOpen] = useState(false);
   const viewTrackedRef = useRef(false);
 
   const currentSpeed = parsePlanSpeed(contract?.planName);
@@ -2798,6 +2799,10 @@ function PlanoPage({ contract, customer }) {
     setUpgradeModalOpen(false);
   }
 
+  if (termoOpen) {
+    return <TermoAdesaoPage onBack={() => setTermoOpen(false)} selectedContract={contract} />;
+  }
+
   return (
     <div className="plano-page">
       {eligibleForUpgrade ? (
@@ -2833,6 +2838,20 @@ function PlanoPage({ contract, customer }) {
             ["Endereço", contract ? `${contract.addressLine}, ${contract.city} - ${contract.state}` : undefined]
           ]}
         />
+        {contract ? (
+          <div className="cliente-issue-grid">
+            <button className="cliente-issue-card tone-blue" type="button" onClick={() => setTermoOpen(true)}>
+              <span className="cliente-issue-icon">
+                <FileText size={20} />
+              </span>
+              <span className="cliente-issue-copy">
+                <strong>Termo de adesão</strong>
+                <small>Veja o termo do seu contrato quando quiser.</small>
+              </span>
+              <ChevronRight size={18} className="cliente-issue-chevron" />
+            </button>
+          </div>
+        ) : null}
       </section>
 
       {eligibleForUpgrade ? (
@@ -3355,6 +3374,11 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
   const contractId = selectedContract?.id;
+  // O SGP nem sempre diz se o termo já foi aceito: guardamos neste aparelho a data do último aceite feito por aqui.
+  const localKey = `acessanet.termo.aceito.${contractId}`;
+  const [localAcceptedAt, setLocalAcceptedAt] = useState(() => {
+    try { return window.localStorage.getItem(localKey) || ""; } catch { return ""; }
+  });
 
   useEffect(() => {
     if (!contractId) return undefined;
@@ -3373,7 +3397,9 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
     if (!agree || sending) return;
     setSending(true);
     try {
-      await acceptTermoAdesao(contractId);
+      const result = await acceptTermoAdesao(contractId);
+      try { window.localStorage.setItem(localKey, result?.acceptedAt || new Date().toISOString()); } catch { /* sem armazenamento: só não lembra */ }
+      setLocalAcceptedAt(result?.acceptedAt || new Date().toISOString());
       setDone(true);
       showToast({ tone: "success", title: "Termo aceito", message: "Seu aceite foi registrado." });
     } catch (caught) {
@@ -3387,6 +3413,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
 
   const { loading, error, termo } = state;
   const alreadyAccepted = done || termo?.accepted === true;
+  const localDate = localAcceptedAt ? new Date(localAcceptedAt).toLocaleString("pt-BR") : "";
 
   return (
     <div className="cliente-attendance-page">
@@ -3420,6 +3447,9 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
             title="Termo aceito"
             message={termo?.acceptedAt && !done ? `Aceito em ${termo.acceptedAt}.` : "Seu aceite foi registrado. Obrigado!"}
           />
+        ) : null}
+        {!alreadyAccepted && termo?.available && localDate ? (
+          <InlineNotice tone="info" title="Aceite anterior" message={`Você já aceitou este termo por este aparelho em ${localDate}.`} />
         ) : null}
         {termo?.available && !alreadyAccepted ? (
           <label className="cliente-termo-concordo">
