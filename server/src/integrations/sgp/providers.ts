@@ -415,6 +415,14 @@ interface SgpSignatureRaw {
  * que a resposta real for capturada via DevTools -- ver comentario acima de
  * SgpBackedSignatureProvider.
  */
+/** ".../assinatura_eletronica/{id}/print/original/" -> ".../print/assinado/" (mesmo host, so quando o cliente ja assinou). */
+function signedUrlFromOriginal(original: unknown, clientSigned: boolean): string | undefined {
+  if (!clientSigned) return undefined;
+  const url = parseSafeHttpUrl(original);
+  if (!url || !/\/print\/original\/?$/.test(new URL(url).pathname)) return undefined;
+  return url.replace(/\/print\/original\/?(?=$|\?)/, "/print/assinado/");
+}
+
 export function mapRawSignature(raw: SgpSignatureRaw, contractId: string): Signature {
   const obj = (value: unknown): Record<string, unknown> =>
     value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -438,8 +446,15 @@ export function mapRawSignature(raw: SgpSignatureRaw, contractId: string): Signa
       undefined,
     // Link para o cliente assinar: so enquanto ele ainda nao assinou.
     signUrl: cliente.data_assinatura ? undefined : parseSafeHttpUrl(cliente.url_assinatura ?? raw.url_assinatura ?? raw.sign_url),
-    // Documento ASSINADO: o SGP so preenche depois da validacao (antes vem vazio).
-    documentUrl: parseSafeHttpUrl(documento.url_assinado ?? raw.url_documento_assinado ?? raw.url_documento ?? raw.document_url),
+    // Documento ASSINADO (com assinatura, fotos e documento): o SGP so preenche url_assinado depois da validacao,
+    // mas o PDF ja existe assim que o cliente assina (conferido 02/12/2026: .../print/assinado/ responde PDF com o
+    // contrato ainda "Assinado Aguardando Validacao"). Entao, se o cliente ja assinou, monta o link a partir do original.
+    documentUrl:
+      parseSafeHttpUrl(documento.url_assinado ?? raw.url_documento_assinado ?? raw.url_documento ?? raw.document_url) ??
+      signedUrlFromOriginal(
+        documento.url_original ?? raw.url_documento_original,
+        Boolean(cliente.data_assinatura) || status === "awaiting_validation" || status === "signed" || status === "finished"
+      ),
     originalUrl: parseSafeHttpUrl(documento.url_original ?? raw.url_documento_original),
     signKey: pickString(raw, ["chave_assinatura", "chave"]) || undefined
   };
