@@ -310,6 +310,23 @@ export class SgpUraClient {
     }
   }
 
+  /**
+   * Assinaturas eletronicas (ex.: "Termo de Adesao" assinado) do contrato. Fonte: POST /api/ura/consultacliente/ com
+   * assinatura_eletronica=true ("Retornam as assinaturas eletronicas do contrato", doc oficial). Esse caminho usa a
+   * credencial da empresa -- as rotas /api/centralapp/assinaturas/* exigem a senha do servico do cliente, que o site nao tem.
+   * A doc nao mostra onde a lista aparece na resposta: procura em profundidade os objetos com os campos de assinatura
+   * (url_documento_assinado, url_assinatura, id_documento), so dentro do contrato pedido quando a resposta traz varios.
+   */
+  async listSignaturesByContract(contractId: string): Promise<SgpContractRaw[]> {
+    const response = await this.postForm<Record<string, unknown>>("/api/ura/consultacliente/", {
+      contrato: contractId,
+      assinatura_eletronica: "true"
+    });
+    const contracts = Array.isArray(response.contratos) ? (response.contratos as Array<Record<string, unknown>>) : null;
+    const own = contracts?.find((c) => [c.contratoId, c.contrato, c.id].some((v) => v !== undefined && String(v) === contractId));
+    return findSignatureRecords(own ?? (contracts ? [] : response));
+  }
+
   async listOccurrencesByContract(contractId: string) {
     const cached = this.occurrenceCache.get(contractId);
     if (cached && cached.expiresAt > Date.now()) {
@@ -872,4 +889,31 @@ function buildDocumentVariants(digits: string): string[] {
   }
 
   return [digits];
+}
+
+const SIGNATURE_MARKER_KEYS = ["url_documento_assinado", "url_documento_original", "url_assinatura", "id_documento"];
+
+/** Objetos com cara de assinatura eletronica em qualquer ponto do JSON (sem duplicar o mesmo id). */
+export function findSignatureRecords(root: unknown): SgpContractRaw[] {
+  const found: SgpContractRaw[] = [];
+  const seen = new Set<string>();
+  const visit = (node: unknown, depth: number) => {
+    if (depth > 8 || node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, depth + 1);
+      return;
+    }
+    const record = node as Record<string, unknown>;
+    if (SIGNATURE_MARKER_KEYS.some((k) => typeof record[k] === "string" && (record[k] as string).trim())) {
+      const key = String(record.id ?? record.id_documento ?? record.url_documento_assinado ?? record.url_assinatura ?? found.length);
+      if (!seen.has(key)) {
+        seen.add(key);
+        found.push(record);
+      }
+      return;
+    }
+    for (const value of Object.values(record)) visit(value, depth + 1);
+  };
+  visit(root, 0);
+  return found;
 }

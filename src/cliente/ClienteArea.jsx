@@ -3373,6 +3373,8 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
   const [agree, setAgree] = useState(false);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  // Termo de adesão já assinado (assinatura eletrônica do SGP), se existir: PDF com a assinatura e os documentos.
+  const [signed, setSigned] = useState(null);
   const contractId = selectedContract?.id;
   // O SGP nem sempre diz se o termo já foi aceito: guardamos neste aparelho a data do último aceite feito por aqui.
   const localKey = `acessanet.termo.aceito.${contractId}`;
@@ -3390,6 +3392,21 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
         if (controller.signal.aborted) return;
         setState({ loading: false, error: resolveErrorMessage(caught, "Não foi possível carregar o termo agora."), termo: null });
       });
+    return () => controller.abort();
+  }, [contractId]);
+
+  useEffect(() => {
+    if (!contractId) return undefined;
+    const controller = new AbortController();
+    setSigned(null);
+    listContractSignatures(contractId, controller.signal)
+      .then((result) => {
+        const found = (result?.signatures || []).find(
+          (item) => /ades[aã]o/i.test(item.title || "") && (item.status === "signed" || item.status === "finished") && item.documentUrl
+        );
+        if (!controller.signal.aborted) setSigned(found || null);
+      })
+      .catch(() => {});
     return () => controller.abort();
   }, [contractId]);
 
@@ -3412,7 +3429,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
   }
 
   const { loading, error, termo } = state;
-  const alreadyAccepted = done || termo?.accepted === true;
+  const alreadyAccepted = done || termo?.accepted === true || Boolean(signed);
   const localDate = localAcceptedAt ? new Date(localAcceptedAt).toLocaleString("pt-BR") : "";
 
   return (
@@ -3424,14 +3441,35 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
           <p>Leia o termo com atenção. Ao aceitar, seu aceite fica registrado no seu contrato.</p>
         </div>
 
-        {error ? <InlineNotice tone="danger" title="Termo de adesão" message={error} /> : null}
+        {signed ? (
+          <div className="cliente-termo-assinado">
+            <InlineNotice
+              tone="success"
+              title="Termo de adesão assinado"
+              message={signed.signedAt ? `Assinado em ${signed.signedAt.split("-").reverse().join("/")}.` : "Seu termo de adesão está assinado."}
+            />
+            <div className="cliente-attendance-actions">
+              <a
+                className="cliente-primary-action"
+                href={signed.documentUrl}
+                rel="noopener noreferrer"
+                target="_blank"
+                onClick={() => void logSignatureEvent(contractId, signed.id, "document_view").catch(() => {})}
+              >
+                <FileText size={18} />
+                Ver termo assinado (PDF)
+              </a>
+            </div>
+          </div>
+        ) : null}
+        {error && !signed ? <InlineNotice tone="danger" title="Termo de adesão" message={error} /> : null}
         {loading ? (
           <p><Loader2 size={16} className="cliente-spin" /> Carregando o termo...</p>
         ) : null}
-        {!loading && !error && termo && !termo.available ? (
+        {!loading && !error && termo && !termo.available && !signed ? (
           <InlineNotice tone="info" title="Termo de adesão" message="Não há termo de adesão disponível para este contrato." />
         ) : null}
-        {termo?.available ? (
+        {termo?.available && !signed ? (
           <div
             className="cliente-termo-texto"
             role="region"
@@ -3441,7 +3479,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
             {termo.text}
           </div>
         ) : null}
-        {alreadyAccepted ? (
+        {alreadyAccepted && !signed ? (
           <InlineNotice
             tone="success"
             title="Termo aceito"

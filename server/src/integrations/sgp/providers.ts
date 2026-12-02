@@ -418,13 +418,14 @@ function mapRawSignature(raw: SgpSignatureRaw, contractId: string): Signature {
   return {
     id: pickString(raw, ["id", "id_assinatura"]),
     contractId,
-    title: pickString(raw, ["tipo_documento", "titulo", "documento", "descricao"]) || "Documento",
+    title: pickString(raw, ["tipo", "tipo_documento", "titulo", "documento", "descricao"]) || "Documento",
     status,
     statusLabel: getSignatureStatusLabel(status),
-    createdAt: normalizeDateValue(raw.criado_em ?? raw.data_criacao) || undefined,
-    signedAt: normalizeDateValue(raw.data_assinatura ?? raw.assinado_em) || undefined,
+    createdAt: normalizeDateValue(raw.criado_em ?? raw.data_criacao ?? raw.data_cadastro) || undefined,
+    signedAt: normalizeDateValue(raw.data_assinatura ?? raw.assinado_em ?? (raw.finalizada === true ? raw.data_status : undefined)) || undefined,
     signUrl: parseSafeHttpUrl(raw.url_assinatura ?? raw.sign_url),
     documentUrl: parseSafeHttpUrl(raw.url_documento_assinado ?? raw.url_documento ?? raw.document_url),
+    // Doc do SGP: "Assinaturas - Listar" (id, tipo, situacao, finalizada, data_cadastro, data_status, url_*).
     signKey: pickString(raw, ["chave_assinatura", "chave"]) || undefined
   };
 }

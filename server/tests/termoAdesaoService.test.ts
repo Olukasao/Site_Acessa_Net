@@ -57,3 +57,16 @@ describe("TermoAdesaoService.accept", () => {
     await expect(service.accept({ id: "3005" })).rejects.toMatchObject({ code: "TERMO_ACCEPT_FAILED" });
   });
 });
+
+import { findSignatureRecords } from "../src/integrations/sgp/sgpClient.js";
+
+describe("findSignatureRecords", () => {
+  const termo = { id: 5, tipo: "Termo de Adesão", situacao: "Finalizado", finalizada: true, url_documento_assinado: "https://x/print/assinado/" };
+  it("acha assinaturas em qualquer lugar do JSON, sem duplicar", () => {
+    const r = findSignatureRecords({ contratos: [{ contratoId: 1, assinaturas: [termo, termo] }], outro: { lista: [{ id: 6, url_assinatura: "https://x/s/" }] } });
+    expect(r.map((x) => x.id)).toEqual([5, 6]);
+  });
+  it("ignora objetos sem campos de assinatura", () => {
+    expect(findSignatureRecords({ contratos: [{ id: 1, plano: "800" }] })).toEqual([]);
+  });
+});
