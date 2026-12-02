@@ -3378,6 +3378,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
   const [done, setDone] = useState(false);
   // Termo de adesão já assinado (assinatura eletrônica do SGP), se existir: PDF com a assinatura e os documentos.
   const [signed, setSigned] = useState(null);
+  const [sigLoading, setSigLoading] = useState(true);
   const contractId = selectedContract?.id;
   // O SGP nem sempre diz se o termo já foi aceito: guardamos neste aparelho a data do último aceite feito por aqui.
   const localKey = `acessanet.termo.aceito.${contractId}`;
@@ -3402,6 +3403,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
     if (!contractId) return undefined;
     const controller = new AbortController();
     setSigned(null);
+    setSigLoading(true);
     listContractSignatures(contractId, controller.signal)
       .then((result) => {
         const found = (result?.signatures || []).find(
@@ -3409,7 +3411,10 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
         );
         if (!controller.signal.aborted) setSigned(found || null);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setSigLoading(false);
+      });
     return () => controller.abort();
   }, [contractId]);
 
@@ -3441,7 +3446,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
         <div className="cliente-attendance-card-head">
           <span>CONTRATO {contractId}</span>
           <h3>Termo de adesão</h3>
-          <p>{TERMO_ACEITE_ENABLED ? "Leia o termo com atenção. Ao aceitar, seu aceite fica registrado no seu contrato." : "Leia o termo do seu contrato."}</p>
+          <p>{TERMO_ACEITE_ENABLED ? "Leia o termo com atenção. Ao aceitar, seu aceite fica registrado no seu contrato." : "Veja o termo de adesão assinado do seu contrato."}</p>
         </div>
 
         {signed ? (
@@ -3481,10 +3486,14 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
         {loading ? (
           <p><Loader2 size={16} className="cliente-spin" /> Carregando o termo...</p>
         ) : null}
-        {!loading && !error && termo && !termo.available && !signed ? (
-          <InlineNotice tone="info" title="Termo de adesão" message="Não há termo de adesão disponível para este contrato." />
+        {!loading && !error && !signed && !sigLoading && (!TERMO_ACEITE_ENABLED || !termo?.available) ? (
+          <InlineNotice
+            tone="info"
+            title="Termo de adesão"
+            message="Não encontramos um termo de adesão digital para este contrato. Se você precisa de uma cópia, fale com a nossa equipe pelo Atendimento."
+          />
         ) : null}
-        {termo?.available && !signed ? (
+        {TERMO_ACEITE_ENABLED && termo?.available && !signed ? (
           <div
             className="cliente-termo-texto"
             role="region"
