@@ -3405,7 +3405,7 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
     listContractSignatures(contractId, controller.signal)
       .then((result) => {
         const found = (result?.signatures || []).find(
-          (item) => /ades[aã]o/i.test(item.title || "") && (item.status === "signed" || item.status === "finished") && item.documentUrl
+          (item) => /ades[aã]o/i.test(item.title || "") && ["signed", "awaiting_validation", "finished", "pending"].includes(item.status)
         );
         if (!controller.signal.aborted) setSigned(found || null);
       })
@@ -3446,23 +3446,35 @@ function TermoAdesaoPage({ onBack, selectedContract }) {
 
         {signed ? (
           <div className="cliente-termo-assinado">
-            <InlineNotice
-              tone="success"
-              title="Termo de adesão assinado"
-              message={signed.signedAt ? `Assinado em ${signed.signedAt.split("-").reverse().join("/")}.` : "Seu termo de adesão está assinado."}
-            />
-            <div className="cliente-attendance-actions">
-              <a
-                className="cliente-primary-action"
-                href={signed.documentUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-                onClick={() => void logSignatureEvent(contractId, signed.id, "document_view").catch(() => {})}
-              >
-                <FileText size={18} />
-                Ver termo assinado (PDF)
-              </a>
-            </div>
+            {signed.status === "pending" ? (
+              <InlineNotice tone="info" title="Termo de adesão" message="Seu termo de adesão foi enviado para assinatura e ainda aguarda a sua assinatura." />
+            ) : signed.documentUrl ? (
+              <InlineNotice
+                tone="success"
+                title="Termo de adesão assinado"
+                message={signed.signedAt ? `Assinado em ${signed.signedAt.split("-").reverse().join("/")}.` : "Seu termo de adesão está assinado."}
+              />
+            ) : (
+              <InlineNotice
+                tone="info"
+                title="Termo de adesão assinado"
+                message={`${signed.signedAt ? `Assinado em ${signed.signedAt.split("-").reverse().join("/")}. ` : ""}O documento assinado fica disponível depois da validação pela nossa equipe.`}
+              />
+            )}
+            {signed.documentUrl || signed.originalUrl ? (
+              <div className="cliente-attendance-actions">
+                <a
+                  className="cliente-primary-action"
+                  href={signed.documentUrl || signed.originalUrl}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                  onClick={() => void logSignatureEvent(contractId, signed.id, "document_view").catch(() => {})}
+                >
+                  <FileText size={18} />
+                  {signed.documentUrl ? "Ver termo assinado (PDF)" : "Ver documento original (PDF)"}
+                </a>
+              </div>
+            ) : null}
           </div>
         ) : null}
         {error && !signed ? <InlineNotice tone="danger" title="Termo de adesão" message={error} /> : null}
