@@ -108,6 +108,7 @@ import PlanUpgradeShowcase from "./central/PlanUpgradeShowcase";
 import PlanUpgradeModal from "./central/PlanUpgradeModal";
 import PaymentPromiseModal from "./central/PaymentPromiseModal";
 import RatingPrompt from "./central/RatingPrompt";
+import AppAndroidLaunch from "./central/AppAndroidLaunch";
 import {
   PLAN_UPGRADE_BENEFITS,
   RECOMMENDED_PLAN,
@@ -841,6 +842,7 @@ export default function ClienteArea() {
   return (
     <>
       <ToastHost />
+      <AppAndroidLaunch bloqueado={Boolean(modalNotice) || Boolean(signatureModalOpen)} />
       {selectedContractApiId ? <AtendimentoChatGate contractId={selectedContractApiId} /> : null}
       {modalNotice ? (
         <NoticeModal notice={modalNotice} onDismiss={handleDismissNotice} />

@@ -1,0 +1,118 @@
+/* Aviso de lançamento do app Android na Central do assinante: celular animado em CSS, céu escuro com o azul da marca. */
+.aal-app { position: fixed; inset: 0; z-index: 2400; display: grid; place-items: center; padding: 20px; background: radial-gradient(120% 90% at 50% 0%, rgba(20, 44, 120, 0.82), rgba(3, 7, 22, 0.94) 70%); backdrop-filter: blur(6px); animation: aal-fundo 360ms ease-out both; }
+.aal-estrelas { position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(1.4px 1.4px at 12% 22%, #fff, transparent), radial-gradient(1px 1px at 78% 14%, #cfe0ff, transparent), radial-gradient(1.6px 1.6px at 88% 70%, #fff, transparent), radial-gradient(1px 1px at 30% 82%, #bcd2ff, transparent), radial-gradient(1.2px 1.2px at 55% 40%, #fff, transparent), radial-gradient(1px 1px at 6% 62%, #fff, transparent), radial-gradient(1.3px 1.3px at 66% 90%, #cfe0ff, transparent); animation: aal-pisca 4.5s ease-in-out infinite; }
+
+.aal-cartao-geral { position: relative; display: grid; grid-template-columns: 450px minmax(320px, 1fr); align-items: center; gap: 8px 36px; width: min(1080px, 100%); max-height: calc(100vh - 40px); overflow: hidden; padding: 28px 40px 28px 20px; border: 1px solid rgba(143, 178, 255, 0.28); border-radius: 32px; background: linear-gradient(160deg, rgba(12, 24, 66, 0.92), rgba(5, 11, 31, 0.96)); box-shadow: 0 50px 140px -30px rgba(0, 0, 0, 0.9), 0 0 120px -40px rgba(47, 107, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08); animation: aal-entra 640ms cubic-bezier(0.2, 0.9, 0.25, 1.05) both; color: #e8eeff; }
+.aal-x { position: absolute; top: 14px; right: 14px; z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(160, 182, 255, 0.12); color: #cfdcff; cursor: pointer; transition: background-color 160ms; }
+.aal-x:hover { background: rgba(160, 182, 255, 0.26); color: #fff; }
+
+/* ---------- texto ---------- */
+.aal-texto { display: grid; gap: 14px; justify-items: start; min-width: 0; }
+.aal-selo { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 14px; border-radius: 999px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; color: #052b14; background: linear-gradient(135deg, #7dffb3, #3ddc84); box-shadow: 0 0 24px -4px rgba(61, 220, 132, 0.8); animation: aal-sobe 500ms 260ms both; }
+.aal-selo i { width: 8px; height: 8px; border-radius: 50%; background: #052b14; animation: aal-pulso 1.6s ease-in-out infinite; }
+.aal-texto h2 { margin: 0; font-family: var(--font-display, "Sora", system-ui, sans-serif); font-size: clamp(1.9rem, 3.4vw, 2.7rem); font-weight: 700; line-height: 1.04; letter-spacing: -0.03em; color: #fff; text-shadow: 0 0 40px rgba(79, 134, 255, 0.55); animation: aal-sobe 560ms 340ms both; }
+.aal-texto > p { margin: 0; max-width: 46ch; color: #b9c8ee; font-size: 1rem; line-height: 1.6; animation: aal-sobe 560ms 420ms both; }
+.aal-texto ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; animation: aal-sobe 560ms 500ms both; }
+.aal-texto li { display: flex; align-items: center; gap: 10px; color: #dfe8ff; font-size: 0.95rem; font-weight: 600; }
+.aal-texto li svg { flex: none; padding: 3px; width: 20px; height: 20px; border-radius: 50%; color: #052b14; background: #3ddc84; }
+.aal-baixar { display: flex; align-items: center; gap: 18px; margin-top: 4px; padding: 14px 18px 14px 14px; border: 1px solid rgba(143, 178, 255, 0.22); border-radius: 22px; background: rgba(160, 182, 255, 0.07); animation: aal-sobe 560ms 580ms both; }
+.aal-qr { flex: none; width: 112px; height: 112px; border-radius: 12px; box-shadow: 0 8px 30px -8px rgba(0, 0, 0, 0.7); }
+.aal-baixar > div { display: grid; gap: 10px; justify-items: start; }
+.aal-play { display: inline-flex; align-items: center; gap: 12px; height: 54px; padding: 0 22px 0 16px; border-radius: 14px; color: #fff; text-decoration: none; background: #000; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 12px 34px -10px rgba(61, 220, 132, 0.6); transition: transform 180ms, box-shadow 220ms; }
+.aal-play:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px #fff, 0 16px 40px -8px rgba(61, 220, 132, 0.9); }
+.aal-play svg { width: 28px; height: 28px; }
+.aal-play span { display: grid; line-height: 1.1; }
+.aal-play small { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.03em; opacity: 0.85; }
+.aal-play strong { font-size: 1.28rem; font-weight: 600; letter-spacing: -0.01em; }
+.aal-copiar { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(160, 182, 255, 0.12); color: #cfdcff; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+.aal-copiar:hover { background: rgba(160, 182, 255, 0.24); color: #fff; }
+.aal-dica { color: #8fa3d6; font-size: 0.76rem; }
+.aal-depois { margin-top: 2px; padding: 8px 4px; border: 0; background: none; color: #8fa3d6; font: inherit; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+.aal-depois:hover { color: #fff; text-decoration: underline; }
+.aal-app a:focus-visible, .aal-app button:focus-visible { outline: 2px solid #8ae8ff; outline-offset: 3px; }
+
+/* ---------- palco do celular ---------- */
+.aal-palco { position: relative; display: grid; place-items: center; height: min(560px, calc(100vh - 100px)); perspective: 1400px; }
+.aal-halo { position: absolute; width: 380px; height: 380px; border-radius: 50%; background: conic-gradient(from 0deg, rgba(47, 107, 255, 0), rgba(58, 214, 255, 0.55), rgba(61, 220, 132, 0.4), rgba(47, 107, 255, 0)); filter: blur(46px); animation: aal-gira 9s linear infinite; }
+.aal-orbita { position: absolute; inset: 0; display: grid; place-items: center; }
+.aal-orbita i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #cfe9ff; box-shadow: 0 0 10px 2px rgba(138, 232, 255, 0.8); transform: rotate(var(--a)) translateX(var(--r)); animation: aal-orbita 7s linear infinite; animation-delay: var(--d); opacity: 0; }
+.aal-sombra { position: absolute; bottom: 4px; width: 200px; height: 26px; border-radius: 50%; background: radial-gradient(closest-side, rgba(47, 107, 255, 0.6), transparent); filter: blur(6px); animation: aal-sombra 6s ease-in-out infinite; }
+
+.aal-celular { position: relative; width: 252px; height: 516px; padding: 9px; border-radius: 44px; background: linear-gradient(145deg, #3b4a78, #10172f 40%, #263259); box-shadow: 0 40px 80px -24px rgba(0, 0, 0, 0.9), 0 0 0 1.5px rgba(190, 210, 255, 0.35), inset 0 0 0 2px rgba(0, 0, 0, 0.5), 0 0 70px -10px rgba(47, 107, 255, 0.6); transform-style: preserve-3d; animation: aal-celular-entra 900ms 120ms cubic-bezier(0.2, 1.1, 0.3, 1) both, aal-flutua 6s 1s ease-in-out infinite; }
+.aal-botao-lateral { position: absolute; right: -3px; top: 120px; width: 3px; height: 54px; border-radius: 0 3px 3px 0; background: #4a5a8c; }
+.aal-tela { position: relative; height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; border-radius: 36px; background: linear-gradient(180deg, #0c1b4d 0%, #0a1433 55%, #07102a 100%); }
+.aal-camera { position: absolute; top: 10px; left: 50%; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: #02050f; box-shadow: 0 0 0 2px #121a36; z-index: 2; }
+.aal-status { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 0; font-size: 0.68rem; color: #dfe8ff; }
+.aal-status span { display: inline-flex; align-items: center; gap: 4px; }
+.aal-app-topo { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.aal-app-topo img { width: 38px; height: 38px; border-radius: 11px; box-shadow: 0 6px 16px -6px rgba(47, 107, 255, 0.9); }
+.aal-app-topo small { display: block; font-size: 0.64rem; color: #8fa3d6; }
+.aal-app-topo strong { font-size: 0.8rem; color: #fff; }
+
+.aal-cartao { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 16px; background: rgba(160, 182, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(160, 182, 255, 0.16); color: #cfdcff; opacity: 0; animation-duration: 10s; animation-iteration-count: infinite; animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+.aal-cartao > div { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.aal-cartao strong { font-size: 0.74rem; color: #fff; white-space: nowrap; }
+.aal-cartao small { font-size: 0.64rem; color: #8fa3d6; }
+.aal-cartao > svg { flex: none; padding: 7px; width: 32px; height: 32px; border-radius: 10px; color: #8ae8ff; background: rgba(58, 214, 255, 0.14); }
+.aal-cartao.c1 { animation-name: aal-c1; background: linear-gradient(135deg, rgba(47, 107, 255, 0.5), rgba(58, 214, 255, 0.22)); padding: 14px 12px; }
+.aal-cartao.c2 { animation-name: aal-c2; }
+.aal-cartao.c3 { animation-name: aal-c3; }
+.aal-cartao.c4 { animation-name: aal-c4; }
+.aal-cartao em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: 0.64rem; font-weight: 700; color: #7dffb3; }
+.aal-cartao em u { width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 8px #3ddc84; animation: aal-pulso 1.4s ease-in-out infinite; }
+.aal-sinal { display: inline-flex; align-items: flex-end; gap: 3px; height: 26px; }
+.aal-sinal i { width: 5px; border-radius: 2px; background: #8ae8ff; transform-origin: bottom; animation: aal-barra 1.8s ease-in-out infinite; }
+.aal-sinal i:nth-child(1) { height: 8px; } .aal-sinal i:nth-child(2) { height: 14px; animation-delay: 0.15s; } .aal-sinal i:nth-child(3) { height: 20px; animation-delay: 0.3s; } .aal-sinal i:nth-child(4) { height: 26px; animation-delay: 0.45s; }
+.aal-cartao button { flex: none; height: 26px; padding: 0 10px; border: 0; border-radius: 999px; font: inherit; font-size: 0.62rem; font-weight: 800; color: #052b14; background: linear-gradient(135deg, #7dffb3, #3ddc84); animation: aal-botao 2.4s ease-in-out infinite; }
+.aal-ok { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; color: #052b14; background: #3ddc84; }
+
+.aal-push { position: absolute; top: 14px; left: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-radius: 18px; background: rgba(240, 245, 255, 0.96); color: #0a1433; box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.8); opacity: 0; transform: translateY(-80px); animation: aal-push 10s infinite cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.aal-push > span { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px; color: #fff; background: linear-gradient(135deg, #2f6bff, #3ad6ff); }
+.aal-push strong { display: block; font-size: 0.7rem; }
+.aal-push small { display: block; margin-top: 1px; font-size: 0.64rem; line-height: 1.25; color: #3b4a78; }
+.aal-reflexo { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(115deg, rgba(255, 255, 255, 0.1), transparent 30%); }
+
+.aal-chip { position: absolute; display: inline-flex; align-items: center; height: 30px; padding: 0 13px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; color: #e8eeff; background: rgba(20, 38, 96, 0.82); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px rgba(143, 178, 255, 0.4), 0 12px 30px -10px rgba(0, 0, 0, 0.7); white-space: nowrap; animation: aal-chip 5.5s ease-in-out infinite; }
+.aal-chip.a { top: 24%; left: 0; }
+.aal-chip.b { top: 55%; right: 0; animation-delay: 1.4s; }
+.aal-chip.c { bottom: 11%; left: 3%; animation-delay: 2.6s; }
+
+/* ---------- movimento ---------- */
+@keyframes aal-fundo { from { opacity: 0; } to { opacity: 1; } }
+@keyframes aal-entra { from { opacity: 0; transform: translateY(40px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes aal-sobe { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes aal-pisca { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes aal-pulso { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.5); opacity: 0.6; } }
+@keyframes aal-gira { to { transform: rotate(360deg); } }
+@keyframes aal-orbita { 0% { opacity: 0; } 15%, 70% { opacity: 1; } 100% { opacity: 0; transform: rotate(calc(var(--a) + 40deg)) translateX(calc(var(--r) + 20px)); } }
+@keyframes aal-sombra { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(0.8); opacity: 0.55; } }
+@keyframes aal-celular-entra { from { opacity: 0; transform: translateY(120px) rotateX(24deg) rotateY(-30deg) scale(0.8); } to { opacity: 1; transform: translateY(0) rotateX(0) rotateY(-9deg); } }
+@keyframes aal-flutua { 0%, 100% { transform: translateY(0) rotateY(-9deg) rotateZ(-1.5deg); } 50% { transform: translateY(-14px) rotateY(7deg) rotateZ(1.5deg); } }
+@keyframes aal-barra { 0%, 100% { transform: scaleY(0.55); opacity: 0.6; } 50% { transform: scaleY(1); opacity: 1; } }
+@keyframes aal-botao { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(61, 220, 132, 0.6); } 50% { transform: scale(1.06); box-shadow: 0 0 0 7px rgba(61, 220, 132, 0); } }
+@keyframes aal-chip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes aal-c1 { 0%, 3% { opacity: 0; transform: translateY(26px) scale(0.94); } 10%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes aal-c2 { 0%, 14% { opacity: 0; transform: translateY(26px) scale(0.94); } 21%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes aal-c3 { 0%, 25% { opacity: 0; transform: translateY(26px) scale(0.94); } 32%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes aal-c4 { 0%, 36% { opacity: 0; transform: translateY(26px) scale(0.94); } 43%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes aal-push { 0%, 52% { opacity: 0; transform: translateY(-80px); } 58%, 82% { opacity: 1; transform: translateY(0); } 88%, 100% { opacity: 0; transform: translateY(-80px); } }
+
+@media (max-width: 880px) {
+  .aal-app { padding: 12px; align-items: end; }
+  .aal-cartao-geral { grid-template-columns: 1fr; gap: 0; padding: 22px 20px 20px; max-height: calc(100dvh - 24px); overflow-y: auto; border-radius: 28px; }
+  .aal-palco { height: 300px; margin-top: -4px; }
+  .aal-celular { margin-top: -90px; margin-bottom: -90px; scale: 0.58; }
+  .aal-chip { display: none; }
+  .aal-texto { justify-items: center; text-align: center; gap: 12px; }
+  .aal-texto ul { justify-items: start; text-align: left; }
+  .aal-baixar { flex-direction: column; width: 100%; padding: 14px; }
+  .aal-baixar > div { justify-items: center; width: 100%; }
+  .aal-qr, .aal-dica { display: none; }
+  .aal-play { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aal-app *, .aal-app *::before { animation: none !important; }
+  .aal-cartao, .aal-selo, .aal-texto > *, .aal-baixar, .aal-celular, .aal-cartao-geral { opacity: 1 !important; transform: none !important; }
+  .aal-push { opacity: 1; transform: none; top: auto; bottom: 14px; }
+  .aal-orbita { display: none; }
+}
