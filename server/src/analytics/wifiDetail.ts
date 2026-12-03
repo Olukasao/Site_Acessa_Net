@@ -81,6 +81,17 @@ const tally = (values: string[], limit = 12): Point[] => {
   return [...m].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value).slice(0, limit);
 };
 
+export interface WifiOfferLead {
+  id: string;
+  /** Nome completo informado no cadastro (sem e-mail nem telefone). */
+  name: string;
+  consentAt: string;
+  registeredAt: string;
+  ssid: string;
+  visits: number;
+  lastAccessAt: string | null;
+}
+
 export class WifiDetailRepository {
   constructor(private readonly run: QueryFn) {}
 
@@ -227,5 +238,30 @@ export class WifiDetailRepository {
       sessions: list.slice(-LIST_LIMIT).reverse(),
       truncated: rows.length >= MAX_ROWS
     };
+  }
+
+  /** Quem aceitou receber promocoes e ofertas (consentimento de marketing mais recente = concedido). Somente nomes. */
+  async offerLeads(limit = 2000): Promise<{ total: number; items: WifiOfferLead[] }> {
+    const rows = await this.rows(
+      `SELECT v.id AS id, v.full_name AS full_name, v.created_at AS registered_at, c.created_at AS consent_at,
+              (SELECT s.ssid FROM wifi_sessions s WHERE s.visitor_id = v.id ORDER BY s.id DESC LIMIT 1) AS ssid,
+              (SELECT COUNT(*) FROM wifi_sessions s2 WHERE s2.visitor_id = v.id) AS visits,
+              (SELECT MAX(s3.created_at) FROM wifi_sessions s3 WHERE s3.visitor_id = v.id) AS last_access
+       FROM wifi_visitors v
+       JOIN wifi_consents c ON c.visitor_id = v.id AND c.purpose = 'marketing'
+         AND c.id = (SELECT MAX(c2.id) FROM wifi_consents c2 WHERE c2.visitor_id = v.id AND c2.purpose = 'marketing')
+       WHERE c.granted = 1
+       ORDER BY c.created_at DESC LIMIT ${Math.max(1, Math.min(5000, limit))}`
+    );
+    const items = rows.map((r) => ({
+      id: String(r.id),
+      name: String(r.full_name ?? "").trim(),
+      consentAt: String(r.consent_at ?? ""),
+      registeredAt: String(r.registered_at ?? ""),
+      ssid: String(r.ssid ?? "") || "—",
+      visits: Number(r.visits ?? 0),
+      lastAccessAt: r.last_access ? String(r.last_access) : null
+    }));
+    return { total: items.length, items };
   }
 }

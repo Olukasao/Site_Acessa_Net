@@ -87,4 +87,15 @@ export async function registerMarketingFeedRoutes(app: FastifyInstance, containe
     if (detailCache.size > 50) detailCache.clear();
     return body;
   });
+
+  /** Quem aceitou promocoes e ofertas no Wi-Fi publico: nome completo, sem e-mail nem telefone. */
+  app.get("/api/integracoes/wifi/ofertas", async (request, reply) => {
+    const header = request.headers.authorization;
+    const provided = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!provided || !safeEqual(provided, token)) {
+      throw new AppError(401, "FEED_TOKEN_REQUIRED", "Token ausente ou invalido.");
+    }
+    reply.header("Cache-Control", "no-store");
+    return { generatedAt: new Date().toISOString(), ...(await container.wifiDetail.offerLeads()) };
+  });
 }

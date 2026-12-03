@@ -45,6 +45,15 @@ describe("WifiDetailRepository", () => {
     expect(JSON.stringify(d)).not.toMatch(/@x\.com|1199999|1188888/);
   });
 
+  it("lista quem aceitou ofertas, so com nome", async () => {
+    const repo = setup();
+    const r = await repo.offerLeads();
+    expect(r.total).toBe(1);
+    expect(r.items[0]?.name).toBe("Maria da Silva");
+    expect(r.items[0]?.visits).toBe(2);
+    expect(JSON.stringify(r)).not.toMatch(/@x\.com|1199999/);
+  });
+
   it("sem tabelas devolve zeros", async () => {
     const repo = new WifiDetailRepository(async () => { throw new Error("no such table"); });
     const d = await repo.detail({ from: new Date("2026-12-01"), to: new Date("2026-12-02") });
