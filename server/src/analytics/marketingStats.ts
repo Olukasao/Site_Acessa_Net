@@ -68,12 +68,33 @@ export interface MarketingSummary {
     marketingLeads: number;
     sessionsInRange: number;
     sessionsByDay: Point[];
+    /** Detalhes extras (somente soma ao que ja existia). */
+    sessionsToday: number;
+    sessions7d: number;
+    sessions30d: number;
+    sessionsTotal: number;
+    /** Pessoas (cadastros) diferentes que pediram acesso no periodo. */
+    uniqueVisitorsInRange: number;
+    /** Aparelhos (MAC) diferentes no periodo. */
+    uniqueDevicesInRange: number;
+    /** Sessoes que chegaram a ser liberadas pela antena. */
+    authorizedInRange: number;
+    sessionsByHour: Point[];
+    byAntenna: Point[];
+    bySsid: Point[];
+    visitorsByDay: Point[];
   };
   /** Outros formularios do site. */
   forms: { jobApplications: number; bugReports: number; bugReportsByStatus: Point[] };
 }
 
 const DAY = "substr(created_at, 1, 10)";
+const sinceIso = (ms: number) => new Date(ms).toISOString();
+/** Meia-noite de Brasilia (UTC-3) de hoje, em ms. */
+const startOfTodayBr = () => {
+  const br = new Date(Date.now() - 3 * 3600000);
+  return Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate()) + 3 * 3600000;
+};
 
 export class MarketingStatsRepository {
   constructor(private readonly run: QueryFn) {}
@@ -112,6 +133,8 @@ export class MarketingStatsRepository {
       contractsTotal, contractsOptIn, contractsByStatus, contractsByPlan, contractsByCity, contractsByDay,
       leadsTotal, leadsByPlan, leadsByDay,
       wifiTotal, wifiInRange, wifiLeads, wifiSessions, wifiSessionsByDay,
+      wifiToday, wifi7d, wifi30d, wifiSessionsTotal, wifiUniqueVisitors, wifiUniqueDevices, wifiAuthorized,
+      wifiByHour, wifiByAntenna, wifiBySsid, wifiVisitorsByDay,
       jobs, bugs, bugsByStatus
     ] = await Promise.all([
       this.count("SELECT COUNT(*) AS value FROM customer_auth_profiles"),
@@ -136,6 +159,17 @@ export class MarketingStatsRepository {
       ),
       this.count(`SELECT COUNT(*) AS value FROM wifi_sessions WHERE ${between}`, p),
       grouped("wifi_sessions"),
+      this.count("SELECT COUNT(*) AS value FROM wifi_sessions WHERE created_at >= ?", [sinceIso(startOfTodayBr())]),
+      this.count("SELECT COUNT(*) AS value FROM wifi_sessions WHERE created_at >= ?", [sinceIso(Date.now() - 7 * 86400000)]),
+      this.count("SELECT COUNT(*) AS value FROM wifi_sessions WHERE created_at >= ?", [sinceIso(Date.now() - 30 * 86400000)]),
+      this.count("SELECT COUNT(*) AS value FROM wifi_sessions"),
+      this.count(`SELECT COUNT(DISTINCT visitor_id) AS value FROM wifi_sessions WHERE ${between}`, p),
+      this.count(`SELECT COUNT(DISTINCT client_mac) AS value FROM wifi_sessions WHERE ${between} AND client_mac IS NOT NULL AND client_mac <> ''`, p),
+      this.count(`SELECT COUNT(*) AS value FROM wifi_sessions WHERE ${between} AND authorized_at IS NOT NULL`, p),
+      this.points(`SELECT substr(created_at, 12, 2) AS label, COUNT(*) AS value FROM wifi_sessions WHERE ${between} GROUP BY label ORDER BY label ASC`, p),
+      top("wifi_sessions", "ap_mac"),
+      top("wifi_sessions", "ssid"),
+      grouped("wifi_visitors"),
       this.count(`SELECT COUNT(*) AS value FROM job_applications WHERE ${between}`, p),
       this.count(`SELECT COUNT(*) AS value FROM bug_reports WHERE ${between}`, p),
       top("bug_reports", "status")
@@ -176,7 +210,10 @@ export class MarketingStatsRepository {
       },
       contracts: { total: contractsTotal, marketingOptIn: contractsOptIn, byStatus: contractsByStatus, byPlan: contractsByPlan, byCity: contractsByCity, byDay: contractsByDay },
       planLeads: { total: leadsTotal, byPlan: leadsByPlan, byDay: leadsByDay },
-      wifi: { visitorsTotal: wifiTotal, visitorsInRange: wifiInRange, marketingLeads: wifiLeads, sessionsInRange: wifiSessions, sessionsByDay: wifiSessionsByDay },
+      wifi: { visitorsTotal: wifiTotal, visitorsInRange: wifiInRange, marketingLeads: wifiLeads, sessionsInRange: wifiSessions, sessionsByDay: wifiSessionsByDay,
+        sessionsToday: wifiToday, sessions7d: wifi7d, sessions30d: wifi30d, sessionsTotal: wifiSessionsTotal,
+        uniqueVisitorsInRange: wifiUniqueVisitors, uniqueDevicesInRange: wifiUniqueDevices, authorizedInRange: wifiAuthorized,
+        sessionsByHour: wifiByHour, byAntenna: wifiByAntenna, bySsid: wifiBySsid, visitorsByDay: wifiVisitorsByDay },
       forms: { jobApplications: jobs, bugReports: bugs, bugReportsByStatus: bugsByStatus }
     };
   }
