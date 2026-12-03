@@ -4880,7 +4880,9 @@ function TicketPanel({ actionLabel, actionTo, ticket }) {
           ["Status", ticketStatusLabel(ticket.status, ticket.statusInterno)],
           ["Contrato", ticket.contractId],
           ["Aberto em", formatTicketOpenedAt(ticket.createdAt || ticket.openedAt)],
-          ["Atualizado em", formatDateTime(ticket.updatedAt)],
+          formatAppointmentSchedule(ticket.appointment)
+            ? ["Agendado", formatAppointmentSchedule(ticket.appointment)]
+            : ["Atualizado em", formatDateTime(ticket.updatedAt)],
           ...(!isClosed && ticket.preferredPeriod ? [["Horário preferencial", ticket.preferredPeriod]] : [])
         ]}
       />
