@@ -335,6 +335,8 @@ export async function buildApp(container: AppContainer = createContainer()) {
       /** Dados de marketing obtidos pelo Wi-Fi publico, para o aviso da equipe no Workspace (mesmo token do feed de contratacoes). */
       "GET /api/integracoes/wifi/marketing",
       "GET /api/integracoes/marketing/resumo",
+      /** Detalhe do Wi-Fi publico (horas, dias, sessoes) para a aba Roteador publico do Workspace (mesmo token do resumo). */
+      "GET /api/integracoes/wifi/detalhe",
       /** Chamados abertos pelo site, para a aba Chamados do Workspace (mesmo token do resumo acima). */
       "GET /api/integracoes/marketing/chamados",
       "GET /api/integracoes/marketing/chamados/:protocol",

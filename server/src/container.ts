@@ -138,6 +138,7 @@ import { NoticeService } from "./notices/noticeService.js";
 import { SignatureService } from "./signatures/signatureService.js";
 import { CentralActivityService } from "./analytics/centralActivityService.js";
 import { MarketingStatsRepository } from "./analytics/marketingStats.js";
+import { WifiDetailRepository } from "./analytics/wifiDetail.js";
 import { BugReportService } from "./services/bugReportService.js";
 
 export interface AppContainer {
@@ -191,6 +192,7 @@ export interface AppContainer {
   centralActivityService: CentralActivityService;
   /** Numeros agregados do site para a aba Marketing do Workspace. */
   marketingStats: MarketingStatsRepository;
+  wifiDetail: WifiDetailRepository;
   bugReports: BugReportRepository;
   bugReportService: BugReportService;
   jobApplications: JobApplicationRepository;
@@ -336,6 +338,7 @@ export function createContainer(configOverrides: AppConfigOverrides = {}): AppCo
   let wifi: WifiRepository;
   let networkIncidents: NetworkIncidentRepository;
   let marketingStats: MarketingStatsRepository;
+  let wifiDetail: WifiDetailRepository;
   let dbHealthCheck: () => Promise<boolean>;
   let dbReady: Promise<void>;
 
@@ -376,6 +379,7 @@ export function createContainer(configOverrides: AppConfigOverrides = {}): AppCo
     wifi = new MysqlWifiRepository(pool);
     networkIncidents = new MysqlNetworkIncidentRepository(pool);
     marketingStats = new MarketingStatsRepository(async (sql, params) => (await pool.query(sql, params))[0] as Array<Record<string, unknown>>);
+    wifiDetail = new WifiDetailRepository(async (sql, params) => (await pool.query(sql, params))[0] as Array<Record<string, unknown>>);
   } else {
     const db = createDatabase(config.sqlitePath);
     dbReady = Promise.resolve();
@@ -413,6 +417,7 @@ export function createContainer(configOverrides: AppConfigOverrides = {}): AppCo
     wifi = new SqliteWifiRepository(db);
     networkIncidents = new SqliteNetworkIncidentRepository(db);
     marketingStats = new MarketingStatsRepository(async (sql, params) => db.prepare(sql).all(...params) as Array<Record<string, unknown>>);
+    wifiDetail = new WifiDetailRepository(async (sql, params) => db.prepare(sql).all(...params) as Array<Record<string, unknown>>);
   }
 
   const mailer: Mailer = config.smtp.enabled ? new SmtpMailer(config.smtp, (entry) => console.warn(`[smtp] ${JSON.stringify(entry)}`)) : new UnconfiguredMailer();
@@ -522,6 +527,7 @@ export function createContainer(configOverrides: AppConfigOverrides = {}): AppCo
     centralActivityRepository,
     centralActivityService,
     marketingStats,
+    wifiDetail,
     bugReports,
     bugReportService,
     jobApplications,

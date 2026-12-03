@@ -68,4 +68,23 @@ export async function registerMarketingFeedRoutes(app: FastifyInstance, containe
     if (cache.size > 50) cache.clear();
     return body;
   });
+
+  const detailCache = new Map<string, { at: number; body: unknown }>();
+  app.get("/api/integracoes/wifi/detalhe", async (request, reply) => {
+    const header = request.headers.authorization;
+    const provided = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!provided || !safeEqual(provided, token)) {
+      throw new AppError(401, "FEED_TOKEN_REQUIRED", "Token ausente ou invalido.");
+    }
+    const input = parseQuery(query, request.query);
+    const range = marketingRange(input);
+    const key = `${input.period}|${input.period === "custom" ? `${range.from.toISOString()}|${range.to.toISOString()}` : ""}`;
+    const hit = detailCache.get(key);
+    reply.header("Cache-Control", "no-store");
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit.body;
+    const body = await container.wifiDetail.detail(range);
+    detailCache.set(key, { at: Date.now(), body });
+    if (detailCache.size > 50) detailCache.clear();
+    return body;
+  });
 }
