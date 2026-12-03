@@ -88,7 +88,7 @@ export async function registerMarketingFeedRoutes(app: FastifyInstance, containe
     return body;
   });
 
-  /** Quem aceitou promocoes e ofertas no Wi-Fi publico: nome completo, sem e-mail nem telefone. */
+  /** Quem aceitou promocoes e ofertas no Wi-Fi publico: dados do cadastro (nome, e-mail, telefone). So chega a quem tem a area Marketing no Workspace. */
   app.get("/api/integracoes/wifi/ofertas", async (request, reply) => {
     const header = request.headers.authorization;
     const provided = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7) : "";

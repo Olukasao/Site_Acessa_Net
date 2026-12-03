@@ -45,13 +45,16 @@ describe("WifiDetailRepository", () => {
     expect(JSON.stringify(d)).not.toMatch(/@x\.com|1199999|1188888/);
   });
 
-  it("lista quem aceitou ofertas, so com nome", async () => {
+  it("lista quem aceitou ofertas, com contato", async () => {
     const repo = setup();
     const r = await repo.offerLeads();
     expect(r.total).toBe(1);
     expect(r.items[0]?.name).toBe("Maria da Silva");
     expect(r.items[0]?.visits).toBe(2);
-    expect(JSON.stringify(r)).not.toMatch(/@x\.com|1199999/);
+    expect(r.items[0]?.email).toBe("m@x.com");
+    expect(r.items[0]?.phone).toBe("11999999999");
+    // quem nao aceitou nao aparece
+    expect(JSON.stringify(r)).not.toMatch(/j@x\.com/);
   });
 
   it("sem tabelas devolve zeros", async () => {

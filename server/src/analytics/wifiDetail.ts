@@ -83,8 +83,10 @@ const tally = (values: string[], limit = 12): Point[] => {
 
 export interface WifiOfferLead {
   id: string;
-  /** Nome completo informado no cadastro (sem e-mail nem telefone). */
+  /** Dados do cadastro de quem aceitou receber ofertas (consentimento de marketing concedido). */
   name: string;
+  email: string;
+  phone: string;
   consentAt: string;
   registeredAt: string;
   ssid: string;
@@ -240,10 +242,10 @@ export class WifiDetailRepository {
     };
   }
 
-  /** Quem aceitou receber promocoes e ofertas (consentimento de marketing mais recente = concedido). Somente nomes. */
+  /** Quem aceitou receber promocoes e ofertas (consentimento de marketing mais recente = concedido). Com os dados de contato do cadastro (so quem aceitou). */
   async offerLeads(limit = 2000): Promise<{ total: number; items: WifiOfferLead[] }> {
     const rows = await this.rows(
-      `SELECT v.id AS id, v.full_name AS full_name, v.created_at AS registered_at, c.created_at AS consent_at,
+      `SELECT v.id AS id, v.full_name AS full_name, v.email AS email, v.phone AS phone, v.created_at AS registered_at, c.created_at AS consent_at,
               (SELECT s.ssid FROM wifi_sessions s WHERE s.visitor_id = v.id ORDER BY s.id DESC LIMIT 1) AS ssid,
               (SELECT COUNT(*) FROM wifi_sessions s2 WHERE s2.visitor_id = v.id) AS visits,
               (SELECT MAX(s3.created_at) FROM wifi_sessions s3 WHERE s3.visitor_id = v.id) AS last_access
@@ -256,6 +258,8 @@ export class WifiDetailRepository {
     const items = rows.map((r) => ({
       id: String(r.id),
       name: String(r.full_name ?? "").trim(),
+      email: String(r.email ?? "").trim(),
+      phone: String(r.phone ?? "").trim(),
       consentAt: String(r.consent_at ?? ""),
       registeredAt: String(r.registered_at ?? ""),
       ssid: String(r.ssid ?? "") || "—",
