@@ -32,7 +32,7 @@
 
 .hdr-logo img {
   width: auto;
-  height: 44px;
+  height: 62px;
   filter: drop-shadow(0 4px 14px rgba(47, 107, 255, 0.35));
 }
 
@@ -160,6 +160,6 @@
   }
 
   .hdr-logo img {
-    height: 38px;
+    height: 50px;
   }
 }

@@ -111,7 +111,7 @@ export default function WifiPortalPage() {
     <main className="wifi-shell">
       {showIntro ? <WifiIntro staticOnly={staticIntro} onComplete={() => setShowIntro(false)} /> : null}
       <div className="wifi-card">
-        <img className="wifi-logo" src={logo} alt="AcessaNet" width="877" height="327" />
+        <img className="wifi-logo" src={logo} alt="AcessaNet" width="877" height="444" />
 
         {state === "ads" ? (
           <Suspense fallback={<div className="wifi-status" role="status"><span className="wifi-spinner" aria-hidden="true" /></div>}>

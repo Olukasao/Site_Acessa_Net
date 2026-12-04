@@ -65,7 +65,7 @@ export default function Header() {
     <header className={`hdr ${scrolled ? "is-scrolled" : ""} ${hidden && !open ? "is-hidden" : ""}`}>
       <div className="hdr-inner container">
         <Link to="/" className="hdr-logo" aria-label="AcessaNet — página inicial">
-          <img src={logo} alt="AcessaNet" width="877" height="327" />
+          <img src={logo} alt="AcessaNet" width="877" height="444" />
         </Link>
 
         <nav className="hdr-nav" aria-label="Principal">

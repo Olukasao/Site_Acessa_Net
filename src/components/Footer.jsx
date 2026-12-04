@@ -13,7 +13,7 @@ export default function Footer() {
       <div className="container">
         <div className="ftr-top">
           <div className="ftr-brand">
-            <img src={logo} alt="AcessaNet" width="877" height="327" loading="lazy" />
+            <img src={logo} alt="AcessaNet" width="877" height="444" loading="lazy" />
             <p>
               Internet fibra óptica com atendimento humanizado, levando tecnologia para {coveredCitiesLabel} desde {company.since}.
             </p>

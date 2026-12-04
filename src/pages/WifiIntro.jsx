@@ -145,7 +145,7 @@ export default function WifiIntro({ onComplete, staticOnly = false }) {
   return (
     <div className="wifi-intro">
       <div className="wifi-intro__splash" aria-label="AcessaNet">
-        <img className="wifi-intro__logo" src="/brand/logo-acessanet-splash.webp" width="880" height="328" alt="AcessaNet" />
+        <img className="wifi-intro__logo" src="/brand/logo-acessanet-splash.webp" width="877" height="444" alt="AcessaNet" />
         <p className="wifi-intro__tagline">
           Conecte-se ao que <b>importa.</b>
         </p>

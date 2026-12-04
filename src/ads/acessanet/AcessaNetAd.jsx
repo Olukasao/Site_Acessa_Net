@@ -83,7 +83,7 @@ export default function AcessaNetAd({ active = true, duration = BASE, reduced = 
 
       <div className="a-scene a-scene--s1">
         <span className="a-ring" aria-hidden="true" />
-        <img className="a-hero-logo" src={logo} alt="AcessaNet" width="877" height="327" decoding="async" />
+        <img className="a-hero-logo" src={logo} alt="AcessaNet" width="877" height="444" decoding="async" />
         <p className="a-title">
           <SplitWords text="Internet de fibra óptica" />
         </p>
@@ -102,7 +102,7 @@ export default function AcessaNetAd({ active = true, duration = BASE, reduced = 
       </div>
 
       <div className="a-scene a-scene--s3">
-        <img className="a-mini-logo" src={logo} alt="" width="877" height="327" decoding="async" />
+        <img className="a-mini-logo" src={logo} alt="" width="877" height="444" decoding="async" />
         <p className="a-title a-title--sm">
           <SplitWords text="Tudo na palma da mão" />
         </p>
