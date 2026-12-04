@@ -4224,7 +4224,7 @@ function AttendanceReviewStep({
       </div>
 
       {/* Troca de senha/nome do roteador nao tem visita: nao pede a localizacao da casa. */}
-      {selectedCategory?.id !== "router_password" ? (
+      {!isNativeApp() && selectedCategory?.id !== "router_password" ? (
         <LocationCaptureField value={locationDraft} onChange={onLocationDraftChange} disabled={creatingTicket} />
       ) : null}
 
@@ -4873,7 +4873,8 @@ function TicketPanel({ actionLabel, actionTo, ticket }) {
         </div>
       </div>
       {isTicketFinished(ticket) ? null : <AppointmentNotice appointment={ticket.appointment} />}
-      {!isTicketFinished(ticket) && ticket.protocol && !isRouterPasswordTicket(ticket) ? <VisitLocationCard ticket={ticket} /> : null}
+      {/* O aplicativo Android não pede a localização da casa; só o site. */}
+      {!isNativeApp() && !isTicketFinished(ticket) && ticket.protocol && !isRouterPasswordTicket(ticket) ? <VisitLocationCard ticket={ticket} /> : null}
       {isClosed ? <InlineNotice tone="success" title="Atendimento realizado com sucesso!" /> : null}
       <InfoList
         items={[

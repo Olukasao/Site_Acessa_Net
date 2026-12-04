@@ -46,10 +46,10 @@ const sections = [
       "Nome, e-mail, telefone, endereço, contrato, faturas e chamados, para mostrar as informações do seu serviço",
       "O histórico das telas acessadas, para melhorar o atendimento",
       "Se você permitir notificações, um identificador do seu aparelho (token de notificações do Firebase, da Google), usado somente para avisar sobre visitas técnicas agendadas e faturas vencidas. Você pode desativar as notificações a qualquer momento nas configurações do Android, e o identificador deixa de ser usado quando você sai da conta",
-      "Se você tocar em \"Enviar localização da minha casa\" em um chamado com visita técnica agendada, o ponto de GPS da sua casa, lido uma única vez nesse momento. Ele serve só para o técnico chegar ao endereço: nossa equipe confere o ponto antes de passá-lo ao técnico. Não acompanhamos o seu trajeto nem lemos a localização em segundo plano, e você pode negar a permissão sem perder nenhum outro recurso",
+      "No site (o aplicativo Android não coleta localização), se você tocar em \"Enviar localização da minha casa\" em um chamado com visita técnica agendada, o ponto de GPS da sua casa, lido uma única vez nesse momento. Ele serve só para o técnico chegar ao endereço: nossa equipe confere o ponto antes de passá-lo ao técnico. Não acompanhamos o seu trajeto nem lemos a localização em segundo plano, e você pode negar a permissão sem perder nenhum outro recurso",
     ],
     outro:
-      "Não coletamos contatos, fotos nem dados de cartão, e só coletamos a sua localização no envio opcional descrito acima. Os dados trafegam criptografados e são tratados por prestadores que atuam em nosso nome (como a Google, na entrega das notificações), sem venda de dados.",
+      "Não coletamos contatos, fotos nem dados de cartão, e, no aplicativo, não coletamos a sua localização (no site, só no envio opcional descrito acima). Os dados trafegam criptografados e são tratados por prestadores que atuam em nosso nome (como a Google, na entrega das notificações), sem venda de dados.",
   },
   {
     id: "seguranca",
