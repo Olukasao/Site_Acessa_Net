@@ -7,6 +7,7 @@ import PlanModal from "./components/PlanModal";
 import CoverageModal from "./components/CoverageModal";
 import { UIProvider } from "./context/UIContext";
 import Home from "./pages/Home";
+import NeveNatal from "./components/NeveNatal";
 
 const PlanosPage = lazy(() => import("./pages/PlanosPage"));
 const EmpresasPage = lazy(() => import("./pages/EmpresasPage"));
@@ -109,6 +110,7 @@ export default function App() {
       </main>
       <Footer />
       <WhatsAppFloat />
+      <NeveNatal />
       <PlanModal />
       <CoverageModal />
     </UIProvider>
