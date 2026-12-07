@@ -243,6 +243,8 @@ export default function ClienteArea() {
   const [customer, setCustomer] = useState(null);
   const [contracts, setContracts] = useState([]);
   const [selectedContractId, setSelectedContractId] = useState("");
+  // CPF com mais de um ponto: logo após o login, a pessoa escolhe em qual quer entrar.
+  const [choosingPoint, setChoosingPoint] = useState(false);
   const [connection, setConnection] = useState(null);
   const [billing, setBilling] = useState(null);
   const [invoiceData, setInvoiceData] = useState(null);
@@ -710,6 +712,7 @@ export default function ClienteArea() {
     setContracts(nextContracts);
     setSelectedContractId(nextContractId);
     saveSelectedContractId(response.customer?.id, nextContractId);
+    setChoosingPoint(nextContracts.length > 1);
     navigate("/cliente", { replace: true });
   }
 
@@ -730,6 +733,7 @@ export default function ClienteArea() {
       setCustomer(null);
       setContracts([]);
       setSelectedContractId("");
+      setChoosingPoint(false);
       setConnection(null);
       setBilling(null);
       setInvoiceData(null);
@@ -756,6 +760,21 @@ export default function ClienteArea() {
 
   if (!authenticated) {
     return <ClienteLogin onAuthenticated={handleAuthenticated} />;
+  }
+
+  if (choosingPoint && contracts.length > 1) {
+    return (
+      <PointChooser
+        customerName={customer?.name}
+        contracts={contracts}
+        suggestedId={selectedContractId}
+        onChoose={(contractId) => {
+          setSelectedContract(contractId);
+          setChoosingPoint(false);
+        }}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   return (
@@ -1504,6 +1523,62 @@ function LoginPasswordField({ autoComplete, id, onChange, value }) {
         {visible ? <EyeOff size={18} /> : <Eye size={18} />}
       </button>
     </div>
+  );
+}
+
+/**
+ * Tela exibida logo após o login quando o mesmo CPF/CNPJ tem mais de um ponto
+ * (contrato). A senha é uma só; aqui a pessoa escolhe em qual ponto quer entrar.
+ * Depois, o seletor do topo continua permitindo trocar de ponto.
+ */
+function PointChooser({ contracts, customerName, onChoose, onLogout, suggestedId }) {
+  const [pickedId, setPickedId] = useState(suggestedId || contracts[0]?.id || "");
+  const first = firstName(customerName);
+
+  return (
+    <main className="cliente-point-page">
+      <section className="cliente-point-card" role="dialog" aria-modal="true" aria-labelledby="cliente-point-title">
+        <span className="cliente-point-icon" aria-hidden="true"><Router size={26} /></span>
+        <h1 id="cliente-point-title">{first ? `Olá, ${first}!` : "Olá!"} Qual ponto você quer acessar?</h1>
+        <p>Encontramos mais de um ponto no seu cadastro. Escolha um para continuar — você pode trocar a qualquer momento.</p>
+
+        <div className="cliente-point-list" role="radiogroup" aria-label="Pontos do seu cadastro">
+          {contracts.map((contract, index) => {
+            const selected = contract.id === pickedId;
+            const place = [contract.addressLine, [contract.city, contract.state].filter(Boolean).join("/")].filter(Boolean).join(" • ");
+            return (
+              <button
+                key={contract.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                className={`cliente-point-option${selected ? " is-selected" : ""}`}
+                onClick={() => setPickedId(contract.id)}
+                onDoubleClick={() => onChoose(contract.id)}
+              >
+                <span className="cliente-point-number">{index + 1}</span>
+                <span className="cliente-point-text">
+                  <strong>{contract.planName || `Contrato ${contract.id}`}</strong>
+                  <small>{place || "Endereço não informado"}</small>
+                  <small>
+                    <span className={`cliente-contract-dot tone-${contractStatusTone(contract.status)}`} aria-hidden="true" />
+                    {contractStatusLabel(contract.status)} • Contrato {contract.id}
+                  </small>
+                </span>
+                <span className="cliente-point-check" aria-hidden="true">{selected ? <CheckCircle2 size={22} /> : null}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button type="button" className="cliente-point-continue" disabled={!pickedId} onClick={() => onChoose(pickedId)}>
+          Continuar <ArrowRight size={18} />
+        </button>
+        <button type="button" className="cliente-point-logout" onClick={onLogout}>
+          <LogOut size={15} /> Sair
+        </button>
+      </section>
+    </main>
   );
 }
 
