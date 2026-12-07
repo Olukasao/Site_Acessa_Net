@@ -3632,3 +3632,107 @@ body.cliente-area-shell #root {
 .cliente-termo-texto { max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word; line-height: 1.55; font-size: 0.95rem; padding: 16px; border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 12px; background: rgba(128, 128, 128, 0.07); }
 .cliente-termo-concordo { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; cursor: pointer; }
 .cliente-termo-concordo input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+
+/* ---- Escolha do ponto (CPF com mais de um contrato) ---- */
+.cliente-point-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at 20% 0%, rgba(25, 184, 255, 0.28), transparent 45%), linear-gradient(160deg, var(--cliente-navy), var(--cliente-navy-2));
+  font-family: inherit;
+}
+
+.cliente-point-card {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 14px;
+  padding: 28px 24px 22px;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--cliente-ink);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+}
+
+.cliente-point-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--cliente-blue), var(--cliente-cyan));
+  color: #fff;
+}
+
+.cliente-point-card h1 { margin: 0; font-size: clamp(1.25rem, 4.6vw, 1.6rem); line-height: 1.2; }
+.cliente-point-card p { margin: 0; color: var(--cliente-muted); line-height: 1.5; font-size: 0.95rem; }
+
+.cliente-point-list { display: grid; gap: 10px; margin-top: 4px; }
+
+.cliente-point-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 2px solid var(--cliente-border);
+  border-radius: 14px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.cliente-point-option:hover { border-color: rgba(0, 149, 246, 0.55); }
+.cliente-point-option:focus-visible { outline: 3px solid rgba(0, 149, 246, 0.4); outline-offset: 2px; }
+.cliente-point-option.is-selected { border-color: var(--cliente-blue); background: rgba(0, 149, 246, 0.06); box-shadow: 0 0 0 3px rgba(0, 149, 246, 0.14); }
+
+.cliente-point-number {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--cliente-navy);
+  color: #fff;
+  font-weight: 800;
+}
+
+.cliente-point-text { display: grid; gap: 2px; min-width: 0; }
+.cliente-point-text strong { font-size: 1rem; }
+.cliente-point-text small { display: flex; align-items: center; gap: 6px; color: var(--cliente-muted); font-size: 0.82rem; line-height: 1.35; }
+.cliente-point-check { color: var(--cliente-blue); display: grid; place-items: center; }
+
+.cliente-point-continue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--cliente-blue), var(--cliente-cyan));
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cliente-point-continue:disabled { opacity: 0.5; cursor: default; }
+
+.cliente-point-logout {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--cliente-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.cliente-point-logout:hover { color: var(--cliente-ink); }
