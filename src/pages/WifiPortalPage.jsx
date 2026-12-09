@@ -116,10 +116,23 @@ export default function WifiPortalPage() {
         {state === "ads" ? (
           <Suspense fallback={<div className="wifi-status" role="status"><span className="wifi-spinner" aria-hidden="true" /></div>}>
             <WifiAdBreak
-              onDone={(destination) => {
+              onDone={(destination, choice) => {
                 if (!redirectUrl) {
                   setState("done");
                   return;
+                }
+                // Conta o toque no anúncio (só marca e tipo do botão; sem nome, telefone nem MAC). Falha aqui nunca atrapalha a conexão.
+                if (destination && choice) {
+                  try {
+                    void fetch("/api/wifi/clique", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ brand: choice.brand, kind: choice.kind, ssid: context.ssid }),
+                      keepalive: true,
+                    }).catch(() => undefined);
+                  } catch {
+                    /* sem contagem, segue */
+                  }
                 }
                 // Tocou em Instagram/Site de uma marca: depois de conectar, o roteador
                 // leva para esse link em vez do site que a pessoa tentou abrir.

@@ -321,6 +321,8 @@ export async function buildApp(container: AppContainer = createContainer()) {
       "GET /v1/app/version",
       /** Wi-Fi publico: cadastro (limite por IP) e autorizacao do RADIUS (token proprio, ver wifiRoutes.ts). */
       "POST /api/wifi/cadastro",
+      /** Contagem de toques nos anuncios da tela de espera (so marca e tipo; limite por IP). */
+      "POST /api/wifi/clique",
       "POST /api/wifi/radius/authorize",
       /** Feed de contratacoes pendentes para o chat interno (token proprio, ver contractRequestRoutes.ts). */
       "GET /api/integracoes/contratacoes/pendentes",

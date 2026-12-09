@@ -21,10 +21,45 @@ export const WIFI_TERMS_VERSION = "2026-10-19";
 export const WIFI_MARKETING_VERSION = "2026-10-19";
 
 const CREATE_RATE_RULE = { limit: 10, windowMs: 10 * 60 * 1000, cooldownMs: 10 * 60 * 1000 };
+const CLICK_RATE_RULE = { limit: 30, windowMs: 10 * 60 * 1000, cooldownMs: 5 * 60 * 1000 };
+export const AD_BRANDS = ["acessanet", "kollect", "projecta", "anuncie"] as const;
+export const AD_KINDS = ["instagram", "site", "whatsapp", "links"] as const;
+
+/** Resume os toques nos anuncios: total, por marca (com o tipo de botao) e por dia (horario de Brasilia). */
+export function resumirCliquesAnuncios(rows: Array<{ brand: string; kind: string; createdAt: string }>) {
+  const porMarca = new Map<string, { brand: string; total: number; tipos: Record<string, number> }>();
+  const porTipo: Record<string, number> = {};
+  const porDia = new Map<string, number>();
+  for (const r of rows) {
+    const marca = porMarca.get(r.brand) ?? { brand: r.brand, total: 0, tipos: {} };
+    marca.total += 1;
+    marca.tipos[r.kind] = (marca.tipos[r.kind] ?? 0) + 1;
+    porMarca.set(r.brand, marca);
+    porTipo[r.kind] = (porTipo[r.kind] ?? 0) + 1;
+    const t = new Date(r.createdAt);
+    if (!Number.isNaN(t.getTime())) {
+      const dia = new Date(t.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+      porDia.set(dia, (porDia.get(dia) ?? 0) + 1);
+    }
+  }
+  return {
+    total: rows.length,
+    porMarca: [...porMarca.values()].sort((a, b) => b.total - a.total),
+    porTipo,
+    porDia: [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, total]) => ({ dia, total }))
+  };
+}
+
 const MAC_PATTERN = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$|^[0-9a-f]{12}$/i;
 
 const optionalShort = (max: number) =>
   z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? undefined : value), z.string().trim().max(max).optional());
+
+const adClickSchema = z.object({
+  brand: z.enum(AD_BRANDS),
+  kind: z.enum(AD_KINDS),
+  ssid: optionalShort(64)
+});
 
 const registrationSchema = z.object({
   fullName: z
@@ -133,6 +168,15 @@ export async function registerWifiRoutes(app: FastifyInstance, container: AppCon
       };
     });
   }
+
+  // Toque num botao de anuncio na tela de espera (Instagram, Site...): so conta. Sem cookie, MAC, nome ou telefone.
+  app.post("/api/wifi/clique", { bodyLimit: 1024 }, async (request, reply) => {
+    container.rateLimiter.consume(`wifi_click:ip:${sha256(request.ip || "unknown")}`, CLICK_RATE_RULE);
+    const body = parsePtBr(adClickSchema, request.body);
+    await container.wifi.recordAdClick(body.brand, body.kind, body.ssid ?? null);
+    reply.code(204);
+    return reply.send();
+  });
 
   app.post("/api/wifi/cadastro", { bodyLimit: 8 * 1024 }, async (request, reply) => {
     container.rateLimiter.consume(`wifi_registration:ip:${sha256(request.ip || "unknown")}`, CREATE_RATE_RULE);

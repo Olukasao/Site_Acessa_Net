@@ -4,6 +4,7 @@ import type { AppContainer } from "../container.js";
 import { AppError } from "../errors.js";
 import { safeEqual } from "../security/hash.js";
 import { parseQuery } from "./validation.js";
+import { resumirCliquesAnuncios } from "../wifi/wifiRoutes.js";
 
 const query = z.object({
   period: z.enum(["today", "7d", "30d", "90d", "custom"]).default("30d"),
@@ -82,7 +83,9 @@ export async function registerMarketingFeedRoutes(app: FastifyInstance, containe
     const hit = detailCache.get(key);
     reply.header("Cache-Control", "no-store");
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.body;
-    const body = await container.wifiDetail.detail(range);
+    const detail = await container.wifiDetail.detail(range);
+    const cliques = resumirCliquesAnuncios(await container.wifi.listAdClicks(range.from, range.to, 50_000));
+    const body = { ...detail, cliquesAnuncios: cliques };
     detailCache.set(key, { at: Date.now(), body });
     if (detailCache.size > 50) detailCache.clear();
     return body;

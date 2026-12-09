@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { createContainer, type AppContainer } from "../src/container.js";
 import { hashPassword } from "../src/security/hash.js";
+import { resumirCliquesAnuncios } from "../src/wifi/wifiRoutes.js";
 
 const RADIUS_TOKEN = "token-do-radius-com-mais-de-32-caracteres!";
 
@@ -198,6 +199,55 @@ describe("tela Marketing", () => {
     expect(response.json()).toHaveLength(1);
     expect(response.json()[0]).toMatchObject({ fullName: "Maria da Silva", establishment: "AcessaNet Wi-Fi Padaria" });
     await app.close();
+  });
+});
+
+describe("cliques nos anúncios da tela de espera", () => {
+  const clique = (app: FastifyInstance, payload: Record<string, unknown>, ip = freshIp()) =>
+    app.inject({ method: "POST", url: "/api/wifi/clique", payload, remoteAddress: ip });
+
+  it("grava marca e tipo sem exigir login, e recusa valores inventados", async () => {
+    const container = await testContainer();
+    const app = await buildApp(container);
+    expect((await clique(app, { brand: "kollect", kind: "instagram", ssid: "Wi-Fi Padaria" })).statusCode).toBe(204);
+    expect((await clique(app, { brand: "projecta", kind: "site" })).statusCode).toBe(204);
+    expect((await clique(app, { brand: "outra-marca", kind: "site" })).statusCode).toBe(400);
+    expect((await clique(app, { brand: "kollect", kind: "virus" })).statusCode).toBe(400);
+    const rows = await container.wifi.listAdClicks(new Date(Date.now() - 60_000), new Date(Date.now() + 60_000), 100);
+    expect(rows.map((r) => `${r.brand}/${r.kind}`).sort()).toEqual(["kollect/instagram", "projecta/site"]);
+    await app.close();
+  });
+
+  it("limita por IP", async () => {
+    const container = await testContainer();
+    const app = await buildApp(container);
+    const ip = freshIp();
+    let ultimo = 204;
+    for (let i = 0; i < 40; i++) ultimo = (await clique(app, { brand: "kollect", kind: "site" }, ip)).statusCode;
+    expect(ultimo).toBe(429);
+    await app.close();
+  });
+
+  it("o resumo dos cliques reflete o que foi gravado", async () => {
+    const container = await testContainer();
+    const app = await buildApp(container);
+    await clique(app, { brand: "acessanet", kind: "whatsapp" });
+    const resumo = resumirCliquesAnuncios(await container.wifi.listAdClicks(new Date(Date.now() - 60_000), new Date(Date.now() + 60_000), 100));
+    expect(resumo.total).toBe(1);
+    expect(resumo.porMarca[0]).toMatchObject({ brand: "acessanet", total: 1, tipos: { whatsapp: 1 } });
+    await app.close();
+  });
+
+  it("resume por marca, tipo e dia (horário de Brasília)", () => {
+    const r = resumirCliquesAnuncios([
+      { brand: "kollect", kind: "instagram", createdAt: "2026-12-09T01:30:00.000Z" }, // 08/12 22:30 em Brasília
+      { brand: "kollect", kind: "site", createdAt: "2026-12-09T15:00:00.000Z" },
+      { brand: "projecta", kind: "site", createdAt: "2026-12-09T16:00:00.000Z" }
+    ]);
+    expect(r.total).toBe(3);
+    expect(r.porMarca.map((m) => [m.brand, m.total])).toEqual([["kollect", 2], ["projecta", 1]]);
+    expect(r.porTipo).toEqual({ instagram: 1, site: 2 });
+    expect(r.porDia).toEqual([{ dia: "2026-12-08", total: 1 }, { dia: "2026-12-09", total: 2 }]);
   });
 });
 

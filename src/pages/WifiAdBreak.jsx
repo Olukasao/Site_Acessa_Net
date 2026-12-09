@@ -98,7 +98,7 @@ export default function WifiAdBreak({ onDone }) {
   useEffect(() => {
     if (ready && !doneRef.current) {
       doneRef.current = true;
-      onDone(chosen?.href || null);
+      onDone(chosen?.href || null, chosen ? { brand: chosen.brand, kind: chosen.kind } : null);
     }
   }, [ready, onDone, chosen]);
 
@@ -111,7 +111,7 @@ export default function WifiAdBreak({ onDone }) {
   const links = (slot.links || []).filter((link) => link.href);
 
   const choose = (link) => {
-    setChosen((prev) => (prev?.href === link.href ? null : { href: link.href, goes: link.goes || link.label }));
+    setChosen((prev) => (prev?.href === link.href ? null : { href: link.href, goes: link.goes || link.label, brand: slot.id, kind: link.kind }));
   };
 
   return createPortal(

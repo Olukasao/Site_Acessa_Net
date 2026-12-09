@@ -48,6 +48,12 @@ export interface WifiMarketingLead {
   marketingConsentAt: string;
 }
 
+export interface WifiAdClick {
+  brand: string;
+  kind: string;
+  createdAt: string;
+}
+
 export interface WifiRepository {
   /** Mesmo e-mail + celular = mesma pessoa (atualiza o nome). Retorna o id. */
   upsertVisitor(input: WifiVisitorInput, id: string): Promise<string>;
@@ -60,6 +66,9 @@ export interface WifiRepository {
   listMarketingLeads(limit: number): Promise<WifiMarketingLead[]>;
   /** true se a pessoa estava na lista (consentimento de marketing mais recente = concedido). */
   isMarketingLead(visitorId: string): Promise<boolean>;
+  /** Toque num botao de anuncio (Instagram, Site, WhatsApp...) da tela de espera. So marca, tipo e rede: nenhum dado da pessoa. */
+  recordAdClick(brand: string, kind: string, ssid: string | null): Promise<void>;
+  listAdClicks(from: Date, to: Date, limit: number): Promise<WifiAdClick[]>;
 }
 
 const iso = (date: Date) => date.toISOString();
@@ -97,6 +106,14 @@ const SQLITE_SCHEMA = `
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_wifi_sessions_visitor ON wifi_sessions (visitor_id, id);
+  CREATE TABLE IF NOT EXISTS wifi_ad_clicks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    brand TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    ssid TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_wifi_ad_clicks_created ON wifi_ad_clicks (created_at);
 `;
 
 const MYSQL_SCHEMA = [
@@ -132,6 +149,14 @@ const MYSQL_SCHEMA = [
     created_at VARCHAR(32) NOT NULL,
     UNIQUE KEY uq_wifi_sessions_username (username),
     INDEX idx_wifi_sessions_visitor (visitor_id, id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS wifi_ad_clicks (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    brand VARCHAR(24) NOT NULL,
+    kind VARCHAR(24) NOT NULL,
+    ssid VARCHAR(64),
+    created_at VARCHAR(32) NOT NULL,
+    INDEX idx_wifi_ad_clicks_created (created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
 ];
 
@@ -261,6 +286,19 @@ export class SqliteWifiRepository implements WifiRepository {
     this.ready();
     return Boolean(this.db.prepare(LATEST_MARKETING_GRANTED_SQL).get(visitorId));
   }
+
+  async recordAdClick(brand: string, kind: string, ssid: string | null): Promise<void> {
+    this.ready();
+    this.db.prepare("INSERT INTO wifi_ad_clicks (brand, kind, ssid, created_at) VALUES (?, ?, ?, ?)").run(brand, kind, ssid, iso(new Date()));
+  }
+
+  async listAdClicks(from: Date, to: Date, limit: number): Promise<WifiAdClick[]> {
+    this.ready();
+    const rows = this.db
+      .prepare("SELECT brand, kind, created_at FROM wifi_ad_clicks WHERE created_at >= ? AND created_at < ? ORDER BY id DESC LIMIT ?")
+      .all(iso(from), iso(to), limit) as Array<{ brand: string; kind: string; created_at: string }>;
+    return rows.map((r) => ({ brand: r.brand, kind: r.kind, createdAt: r.created_at }));
+  }
 }
 
 export class MysqlWifiRepository implements WifiRepository {
@@ -334,5 +372,19 @@ export class MysqlWifiRepository implements WifiRepository {
     await this.ready();
     const [rows] = await this.pool.execute(LATEST_MARKETING_GRANTED_SQL, [visitorId]);
     return (rows as unknown[]).length > 0;
+  }
+
+  async recordAdClick(brand: string, kind: string, ssid: string | null): Promise<void> {
+    await this.ready();
+    await this.pool.execute("INSERT INTO wifi_ad_clicks (brand, kind, ssid, created_at) VALUES (?, ?, ?, ?)", [brand, kind, ssid, iso(new Date())]);
+  }
+
+  async listAdClicks(from: Date, to: Date, limit: number): Promise<WifiAdClick[]> {
+    await this.ready();
+    const [rows] = await this.pool.query(
+      "SELECT brand, kind, created_at FROM wifi_ad_clicks WHERE created_at >= ? AND created_at < ? ORDER BY id DESC LIMIT ?",
+      [iso(from), iso(to), limit]
+    );
+    return (rows as Array<{ brand: string; kind: string; created_at: string }>).map((r) => ({ brand: r.brand, kind: r.kind, createdAt: r.created_at }));
   }
 }
