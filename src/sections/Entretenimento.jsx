@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { services, temSaudePlans } from "../data/site";
 import { useReveal } from "../hooks/useReveal";
+import WatchTvHelp from "../components/WatchTvHelp";
 import "./sections.css";
 
 const items = [
@@ -38,6 +39,9 @@ export default function Entretenimento() {
               </article>
             );
           })}
+        </div>
+        <div className="ent-watch-help" data-reveal>
+          <WatchTvHelp tone="dark" />
         </div>
       </div>
     </section>

@@ -128,6 +128,7 @@ import "./styles/centralNotices.css";
 import "./styles/planUpgrade.css";
 import "./styles/signatures.css";
 import "./styles/paymentPromise.css";
+import WatchTvHelp from "../components/WatchTvHelp";
 import "./styles/cliente.lab.css";
 
 /**
@@ -2929,6 +2930,10 @@ function PlanoPage({ contract, customer }) {
             </button>
           </div>
         ) : null}
+      </section>
+
+      <section className="plano-help-panel" aria-label="Dúvidas frequentes">
+        <WatchTvHelp tone="light" />
       </section>
 
       {eligibleForUpgrade ? (
