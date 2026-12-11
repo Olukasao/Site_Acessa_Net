@@ -250,3 +250,14 @@
     transform: none !important;
   }
 }
+
+/* Celular: o selo "Mais contratado" ganha linha própria em vez de cobrir o "Internet fibra óptica". */
+@media (max-width: 560px) {
+  .plan-badge {
+    position: static;
+    align-self: flex-start;
+    justify-self: start;
+    width: fit-content;
+    margin-bottom: 14px;
+  }
+}

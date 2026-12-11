@@ -17,15 +17,15 @@ export default function PlanosPage() {
 
   return (
     <>
-      <section className="page-hero" aria-labelledby="planos-title">
+      <section className="page-hero page-hero--plans" aria-labelledby="planos-title">
         <div className="container">
-          <span className="eyebrow">Planos</span>
+          <span className="eyebrow">Planos residenciais</span>
           <h1 id="planos-title">Internet fibra para cada ritmo da casa.</h1>
-          <p>Compare velocidades e benefícios, consulte a cobertura do seu CEP e contrate direto com a nossa equipe.</p>
+          <p>Fibra óptica de ponta a ponta, com entretenimento e serviços digitais inclusos. Compare, consulte a cobertura do seu CEP e contrate direto com a nossa equipe.</p>
         </div>
       </section>
 
-      <PlansSection showCompareLink={false} title="Planos residenciais" />
+      <PlansSection showCompareLink={false} showHead={false} />
       <CompareSection />
 
       <section ref={ref} className="section" aria-labelledby="extras-title">

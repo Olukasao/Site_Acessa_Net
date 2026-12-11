@@ -6,19 +6,22 @@ import { fixedLine, plansBySpeed, temSaudePlans, whatsappLink } from "../data/si
 import { useReveal } from "../hooks/useReveal";
 import "./plans.css";
 
-export default function PlansSection({ showCompareLink = true, title = "Escolha a velocidade da sua casa" }) {
+// showHead=false: a página já tem o próprio título (ex.: /planos), então a seção não repete cabeçalho.
+export default function PlansSection({ showCompareLink = true, showHead = true, title = "Escolha a velocidade da sua casa" }) {
   const ref = useRef(null);
   useReveal(ref);
 
   return (
-    <section ref={ref} id="planos" className="section section--dark plans" aria-labelledby="plans-title">
+    <section ref={ref} id="planos" className={`section section--dark plans${showHead ? "" : " plans--flush"}`} aria-labelledby={showHead ? "plans-title" : undefined} aria-label={showHead ? undefined : "Planos residenciais"}>
       <div className="plans-glow" aria-hidden="true" />
       <div className="container">
-        <div className="section-head" data-reveal>
-          <span className="eyebrow">Planos residenciais</span>
-          <h2 id="plans-title">{title}</h2>
-          <p>Fibra óptica de ponta a ponta, com entretenimento e serviços digitais inclusos.</p>
-        </div>
+        {showHead && (
+          <div className="section-head" data-reveal>
+            <span className="eyebrow">Planos residenciais</span>
+            <h2 id="plans-title">{title}</h2>
+            <p>Fibra óptica de ponta a ponta, com entretenimento e serviços digitais inclusos.</p>
+          </div>
+        )}
 
         <div className="plans-grid">
           {plansBySpeed.map((p) => (

@@ -593,3 +593,19 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- /planos: título da página + planos num fundo só ---------- */
+.page-hero--plans {
+  /* brilho que some antes da borda de baixo: sem "emenda" com a seção dos planos */
+  background: radial-gradient(55% 85% at 82% 0%, rgba(47, 107, 255, 0.3), transparent 72%), var(--navy-900);
+  padding-bottom: 8px;
+}
+.page-hero--plans::before {
+  display: none;
+}
+.page-hero--plans h1 {
+  max-width: 18ch;
+}
+.plans--flush {
+  padding-top: clamp(32px, 4vw, 56px);
+}
