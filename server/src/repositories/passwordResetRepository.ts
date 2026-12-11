@@ -24,12 +24,17 @@ export interface CreatePasswordResetRequestInput {
 }
 
 export interface PasswordResetRepository {
-  /** Invalida (marca como usado) qualquer solicitacao ainda ativa do mesmo cpf_hash e cria uma nova: so o OTP mais recente vale. */
+  /**
+   * Cria uma solicitacao nova. As anteriores do mesmo cpf_hash que ainda nao venceram CONTINUAM valendo (o cliente que
+   * pede o codigo de novo e digita o do primeiro e-mail nao fica travado); so as vencidas sao marcadas como usadas.
+   */
   createRequest(input: CreatePasswordResetRequestInput): Promise<PasswordResetRequestRecord>;
   /** Ultima solicitacao (usada ou nao) do cpf_hash -- usada so para calcular o cooldown de reenvio. */
   findLatestByCpfHash(cpfHash: string): Promise<PasswordResetRequestRecord | null>;
   /** Solicitacao ativa (otp_used_at NULL) mais recente do cpf_hash -- usada para validar o codigo informado. */
   findActiveByCpfHash(cpfHash: string): Promise<PasswordResetRequestRecord | null>;
+  /** Solicitacoes ativas (otp_used_at NULL) do cpf_hash, da mais nova para a mais antiga, ate `limit`. */
+  listActiveByCpfHash(cpfHash: string, limit: number): Promise<PasswordResetRequestRecord[]>;
   /**
    * Incremento ATOMICO e limitado (UPDATE ... WHERE otp_attempts < max): tentativas paralelas nao
    * passam do teto. Devolve o novo total, ou null se o teto ja tinha sido atingido (nada foi incrementado).
@@ -78,8 +83,8 @@ export class SqlitePasswordResetRepository implements PasswordResetRepository {
 
   async createRequest(input: CreatePasswordResetRequestInput): Promise<PasswordResetRequestRecord> {
     this.db
-      .prepare("UPDATE password_reset_requests SET otp_used_at = datetime('now') WHERE cpf_hash = ? AND otp_used_at IS NULL")
-      .run(input.cpfHash);
+      .prepare("UPDATE password_reset_requests SET otp_used_at = ? WHERE cpf_hash = ? AND otp_used_at IS NULL AND otp_expires_at <= ?")
+      .run(new Date().toISOString(), input.cpfHash, new Date().toISOString());
 
     this.db
       .prepare(
@@ -108,6 +113,14 @@ export class SqlitePasswordResetRepository implements PasswordResetRepository {
       )
       .get(cpfHash) as PasswordResetRequestRow | undefined;
     return row ? fromRow(row) : null;
+  }
+
+  async listActiveByCpfHash(cpfHash: string, limit: number): Promise<PasswordResetRequestRecord[]> {
+    const n = Math.max(1, Math.min(20, Math.trunc(limit) || 1));
+    const rows = this.db
+      .prepare(`SELECT * FROM password_reset_requests WHERE cpf_hash = ? AND otp_used_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ${n}`)
+      .all(cpfHash) as unknown as PasswordResetRequestRow[];
+    return rows.map(fromRow);
   }
 
   async incrementOtpAttempts(id: string, max: number): Promise<number | null> {
@@ -164,8 +177,8 @@ export class MysqlPasswordResetRepository implements PasswordResetRepository {
 
   async createRequest(input: CreatePasswordResetRequestInput): Promise<PasswordResetRequestRecord> {
     await this.pool.execute(
-      "UPDATE password_reset_requests SET otp_used_at = UTC_TIMESTAMP() WHERE cpf_hash = ? AND otp_used_at IS NULL",
-      [input.cpfHash]
+      "UPDATE password_reset_requests SET otp_used_at = UTC_TIMESTAMP() WHERE cpf_hash = ? AND otp_used_at IS NULL AND otp_expires_at <= ?",
+      [input.cpfHash, new Date().toISOString()]
     );
 
     await this.pool.execute(
@@ -196,6 +209,15 @@ export class MysqlPasswordResetRepository implements PasswordResetRepository {
     );
     const row = (rows as PasswordResetRequestRow[])[0];
     return row ? fromRow(row) : null;
+  }
+
+  async listActiveByCpfHash(cpfHash: string, limit: number): Promise<PasswordResetRequestRecord[]> {
+    const n = Math.max(1, Math.min(20, Math.trunc(limit) || 1));
+    const [rows] = await this.pool.execute(
+      `SELECT * FROM password_reset_requests WHERE cpf_hash = ? AND otp_used_at IS NULL ORDER BY created_at DESC LIMIT ${n}`,
+      [cpfHash]
+    );
+    return (rows as PasswordResetRequestRow[]).map(fromRow);
   }
 
   async incrementOtpAttempts(id: string, max: number): Promise<number | null> {

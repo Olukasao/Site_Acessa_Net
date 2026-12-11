@@ -16,6 +16,8 @@ const OTP_TTL_MS = 10 * 60 * 1000;
 const RESET_TOKEN_TTL_MS = 10 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
+/** Quantos pedidos recentes (ainda nao vencidos) valem ao mesmo tempo. Igual ao limite de pedidos por hora. */
+const OTP_MAX_ACTIVE_CODES = 5;
 
 const REQUEST_RULE = { limit: 5, windowMs: 15 * 60 * 1000, cooldownMs: 60_000 };
 const VERIFY_RULE = { limit: 10, windowMs: 15 * 60 * 1000, cooldownMs: 60_000 };
@@ -320,39 +322,64 @@ export class PasswordResetService {
 
     await this.persistentLimiter.consume(`otp_verify:cpf:${cpfHash}`, OTP_VERIFY_PER_CPF_RULE);
 
-    const request = await this.passwordResets.findActiveByCpfHash(cpfHash);
-    if (!request) {
+    // Vale qualquer codigo ainda nao vencido dos ultimos pedidos (nao so o mais recente): o cliente costuma pedir de
+    // novo e digitar o codigo do primeiro e-mail. Cada chute gasta uma tentativa de TODOS os codigos ativos, entao o
+    // total de chutes continua limitado a OTP_MAX_ATTEMPTS por janela de codigos.
+    const ativos = await this.passwordResets.listActiveByCpfHash(cpfHash, OTP_MAX_ACTIVE_CODES);
+    if (!ativos.length) {
       await this.registerVerifyFailure(cpfHash, maskedCpf, ipHash, "OTP_NOT_FOUND");
       throw new AppError(400, "CODE_INVALID", GENERIC_CODE_INVALID_MESSAGE);
     }
 
-    if (request.otpExpiresAt.getTime() <= Date.now()) {
-      await this.passwordResets.markOtpUsed(request.id, new Date());
-      await this.registerVerifyFailure(cpfHash, maskedCpf, ipHash, "OTP_EXPIRED");
-      throw new AppError(400, "CODE_EXPIRED", "Código expirado. Solicite um novo código.");
+    let teveExpirado = false;
+    let teveEsgotado = false;
+    const validos: PasswordResetRequestRecord[] = [];
+    for (const r of ativos) {
+      if (r.otpExpiresAt.getTime() <= Date.now()) {
+        await this.passwordResets.markOtpUsed(r.id, new Date());
+        teveExpirado = true;
+      } else if (r.otpAttempts >= OTP_MAX_ATTEMPTS) {
+        await this.passwordResets.markOtpUsed(r.id, new Date());
+        teveEsgotado = true;
+      } else {
+        validos.push(r);
+      }
     }
 
-    if (request.otpAttempts >= OTP_MAX_ATTEMPTS) {
-      await this.passwordResets.markOtpUsed(request.id, new Date());
-      await this.registerVerifyFailure(cpfHash, maskedCpf, ipHash, "OTP_ATTEMPTS_EXCEEDED");
-      throw new AppError(400, "TOO_MANY_ATTEMPTS", "Muitas tentativas. Solicite um novo código.");
+    if (!validos.length) {
+      if (teveEsgotado) {
+        await this.registerVerifyFailure(cpfHash, maskedCpf, ipHash, "OTP_ATTEMPTS_EXCEEDED");
+        throw new AppError(400, "TOO_MANY_ATTEMPTS", "Muitas tentativas. Solicite um novo código.");
+      }
+      await this.registerVerifyFailure(cpfHash, maskedCpf, ipHash, teveExpirado ? "OTP_EXPIRED" : "OTP_NOT_FOUND");
+      throw teveExpirado
+        ? new AppError(400, "CODE_EXPIRED", "Código expirado. Solicite um novo código.")
+        : new AppError(400, "CODE_INVALID", GENERIC_CODE_INVALID_MESSAGE);
     }
 
-    // Reserva a tentativa ANTES de comparar, de forma atomica (UPDATE ... WHERE otp_attempts < 5): requisicoes
-    // paralelas nao conseguem testar mais de 5 chutes por codigo.
-    const attempts = await this.passwordResets.incrementOtpAttempts(request.id, OTP_MAX_ATTEMPTS);
-    if (attempts === null) {
-      await this.passwordResets.markOtpUsed(request.id, new Date());
+    // Reserva a tentativa ANTES de comparar, de forma atomica (UPDATE ... WHERE otp_attempts < 5), em cada codigo
+    // ativo: requisicoes paralelas nao conseguem testar mais de 5 chutes.
+    const reservados: Array<{ request: PasswordResetRequestRecord; attempts: number }> = [];
+    for (const r of validos) {
+      const attempts = await this.passwordResets.incrementOtpAttempts(r.id, OTP_MAX_ATTEMPTS);
+      if (attempts === null) {
+        await this.passwordResets.markOtpUsed(r.id, new Date());
+        continue;
+      }
+      reservados.push({ request: r, attempts });
+    }
+    if (!reservados.length) {
       await this.registerVerifyFailure(cpfHash, maskedCpf, ipHash, "OTP_ATTEMPTS_EXCEEDED");
       throw new AppError(400, "TOO_MANY_ATTEMPTS", "Muitas tentativas. Solicite um novo código.");
     }
 
     const providedHash = this.otpHash(input.code.trim());
-    const isMatch = safeEqual(providedHash, request.otpHash);
+    const achado = reservados.find((x) => safeEqual(providedHash, x.request.otpHash));
 
-    if (!isMatch) {
-      if (attempts >= OTP_MAX_ATTEMPTS) {
-        await this.passwordResets.markOtpUsed(request.id, new Date());
+    if (!achado) {
+      const esgotados = reservados.filter((x) => x.attempts >= OTP_MAX_ATTEMPTS);
+      for (const x of esgotados) await this.passwordResets.markOtpUsed(x.request.id, new Date());
+      if (esgotados.length === reservados.length) {
         await this.registerVerifyFailure(cpfHash, maskedCpf, ipHash, "OTP_ATTEMPTS_EXCEEDED");
         throw new AppError(400, "TOO_MANY_ATTEMPTS", "Muitas tentativas. Solicite um novo código.");
       }
@@ -362,8 +389,9 @@ export class PasswordResetService {
 
     const resetToken = randomToken();
     const resetTokenHash = sha256(resetToken);
-    await this.passwordResets.setResetToken(request.id, resetTokenHash, new Date(Date.now() + RESET_TOKEN_TTL_MS));
-    await this.passwordResets.markOtpUsed(request.id, new Date());
+    await this.passwordResets.setResetToken(achado.request.id, resetTokenHash, new Date(Date.now() + RESET_TOKEN_TTL_MS));
+    // Acertou: este e os outros codigos ativos deixam de valer.
+    for (const x of reservados) await this.passwordResets.markOtpUsed(x.request.id, new Date());
 
     await this.auditLog.record({
       eventType: "PASSWORD_RESET_CODE_VERIFIED",

@@ -99,7 +99,7 @@ function fakePasswordResets(): PasswordResetRepository {
   return {
     async createRequest(input) {
       for (const row of rows.values()) {
-        if (row.cpfHash === input.cpfHash && !row.otpUsedAt) {
+        if (row.cpfHash === input.cpfHash && !row.otpUsedAt && row.otpExpiresAt.getTime() <= Date.now()) {
           row.otpUsedAt = new Date();
         }
       }
@@ -128,6 +128,11 @@ function fakePasswordResets(): PasswordResetRepository {
       const matches = [...rows.values()].filter((row) => row.cpfHash === cpfHash && !row.otpUsedAt);
       matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
       return matches[0] ?? null;
+    },
+    async listActiveByCpfHash(cpfHash, limit) {
+      const matches = [...rows.values()].filter((row) => row.cpfHash === cpfHash && !row.otpUsedAt);
+      matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      return matches.slice(0, limit);
     },
     async incrementOtpAttempts(id, max) {
       const row = rows.get(id);
@@ -270,6 +275,69 @@ describe("PasswordResetService", () => {
 
     expect(resetToken).toBeTruthy();
     expect(resetToken.length).toBeGreaterThan(20);
+  });
+
+  it("o codigo do primeiro e-mail continua valendo depois de pedir outro; ao acertar, os dois deixam de valer", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-11T18:19:00Z") });
+    try {
+      const service = buildService(async () => resolvedCustomer());
+      await service.requestReset({ cpf: VALID_CPF, ip: "1.1.1.1" });
+      vi.setSystemTime(new Date("2026-12-11T18:21:00Z"));
+      await service.requestReset({ cpf: VALID_CPF, ip: "1.1.1.1" });
+      const calls = (mailer.sendOtpEmail as ReturnType<typeof vi.fn>).mock.calls;
+      expect(calls).toHaveLength(2);
+      const primeiro = (calls[0]![0] as { code: string }).code;
+      const segundo = (calls[1]![0] as { code: string }).code;
+
+      const { resetToken } = await service.verifyCode({ cpf: VALID_CPF, code: primeiro, ip: "1.1.1.1" });
+      expect(resetToken).toBeTruthy();
+      await expect(service.verifyCode({ cpf: VALID_CPF, code: segundo, ip: "1.1.1.1" })).rejects.toMatchObject({ code: "CODE_INVALID" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("codigo antigo vencido (mais de 10 min) nao vale mais", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-11T18:00:00Z") });
+    try {
+      const service = buildService(async () => resolvedCustomer());
+      await service.requestReset({ cpf: VALID_CPF, ip: "1.1.1.1" });
+      vi.setSystemTime(new Date("2026-12-11T18:11:00Z"));
+      await service.requestReset({ cpf: VALID_CPF, ip: "1.1.1.1" });
+      const calls = (mailer.sendOtpEmail as ReturnType<typeof vi.fn>).mock.calls;
+      const primeiro = (calls[0]![0] as { code: string }).code;
+      const segundo = (calls[1]![0] as { code: string }).code;
+      if (primeiro !== segundo) {
+        await expect(service.verifyCode({ cpf: VALID_CPF, code: primeiro, ip: "1.1.1.1" })).rejects.toMatchObject({ code: "CODE_INVALID" });
+      }
+      const { resetToken } = await service.verifyCode({ cpf: VALID_CPF, code: segundo, ip: "1.1.1.1" });
+      expect(resetToken).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("com dois codigos ativos, 5 chutes errados travam os dois", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-11T18:19:00Z") });
+    try {
+      const service = buildService(async () => resolvedCustomer());
+      await service.requestReset({ cpf: VALID_CPF, ip: "1.1.1.1" });
+      vi.setSystemTime(new Date("2026-12-11T18:21:00Z"));
+      await service.requestReset({ cpf: VALID_CPF, ip: "1.1.1.1" });
+      const calls = (mailer.sendOtpEmail as ReturnType<typeof vi.fn>).mock.calls;
+      const codigos = calls.map((c) => (c[0] as { code: string }).code);
+      const errado = ["111111", "222222", "333333"].find((c) => !codigos.includes(c))!;
+      for (let i = 0; i < 5; i += 1) {
+        await expect(service.verifyCode({ cpf: VALID_CPF, code: errado, ip: "1.1.1.1" })).rejects.toMatchObject({
+          code: expect.stringMatching(/CODE_INVALID|TOO_MANY_ATTEMPTS/)
+        });
+      }
+      for (const c of codigos) {
+        await expect(service.verifyCode({ cpf: VALID_CPF, code: c, ip: "1.1.1.1" })).rejects.toMatchObject({ code: "CODE_INVALID" });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rejeita codigo errado e conta a tentativa", async () => {
