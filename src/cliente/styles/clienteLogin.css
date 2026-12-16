@@ -196,6 +196,46 @@
   color: var(--cliente-navy-2);
 }
 
+.login-email-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 2px;
+}
+
+.login-email-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--cliente-surface-2);
+  background: var(--cliente-surface-2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.login-email-choice:hover {
+  border-color: var(--cliente-blue);
+}
+
+.login-email-choice.is-selected {
+  border-color: var(--cliente-blue);
+  background: var(--cliente-surface);
+}
+
+.login-email-choice input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--cliente-blue);
+}
+
+.login-email-choice span {
+  color: var(--cliente-navy);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 .login-submit {
   width: 100%;
   min-height: 50px;

@@ -1056,6 +1056,9 @@ function ClienteLogin({ onAuthenticated }) {
   const [resetConfirmPassword, setResetConfirmPassword] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendNotice, setResendNotice] = useState("");
+  // Escolha de e-mail quando o CPF tem mais de um cadastrado (vários pontos): opções mascaradas + id opaco.
+  const [emailOptions, setEmailOptions] = useState([]);
+  const [chosenEmailId, setChosenEmailId] = useState("");
 
   useEffect(() => {
     document.body.classList.add("cliente-login-shell");
@@ -1126,7 +1129,33 @@ function ClienteLogin({ onAuthenticated }) {
    * Primeiro acesso: antes de criar a senha o cliente prova que é o titular digitando o código de 6 dígitos
    * enviado ao e-mail cadastrado. Sem e-mail cadastrado (ou CPF não localizado) -> orientação de suporte.
    */
+  /** Busca as opções de e-mail (mascaradas) sem enviar código. Vazio = seguir o fluxo normal (1 e-mail). */
+  async function fetchEmailOptions(targetCpf) {
+    try {
+      const res = await getMaskedEmailForReset(targetCpf);
+      return Array.isArray(res?.emails) ? res.emails : [];
+    } catch {
+      return [];
+    }
+  }
+
   async function startFirstAccess(targetCpf) {
+    // Vários e-mails: deixa a pessoa escolher o destino ANTES de enviar (o cooldown impediria reenviar a outro).
+    const options = await fetchEmailOptions(targetCpf);
+    if (options.length > 1) {
+      setFlow("first");
+      setResetCpf(targetCpf);
+      setResetCode("");
+      setResetToken("");
+      setResetNewPassword("");
+      setResetConfirmPassword("");
+      setResendNotice("");
+      setEmailOptions(options);
+      setChosenEmailId(options[0].id);
+      setStep("choose-email");
+      return;
+    }
+
     const result = await requestFirstAccessCode(targetCpf);
 
     if (result?.status === "has_password") {
@@ -1158,6 +1187,8 @@ function ClienteLogin({ onAuthenticated }) {
     setStep("cpf");
     setFlow("reset");
     setPassword("");
+    setEmailOptions([]);
+    setChosenEmailId("");
     setError("");
   }
 
@@ -1170,16 +1201,20 @@ function ClienteLogin({ onAuthenticated }) {
     setResetNewPassword("");
     setResetConfirmPassword("");
     setResendNotice("");
+    setEmailOptions([]);
+    setChosenEmailId("");
     setError("");
     setStep("forgot-cpf");
   }
 
-  async function requestResetCode(targetCpf) {
+  async function requestResetCode(targetCpf, emailId) {
+    const chosenMasked = emailId ? emailOptions.find((option) => option.id === emailId)?.maskedEmail : "";
     if (flow === "first") {
-      const result = await requestFirstAccessCode(targetCpf);
+      const result = await requestFirstAccessCode(targetCpf, emailId);
       if (result?.status === "sent") {
+        const masked = chosenMasked || result.maskedEmail;
         setResetEmailNotice(
-          result.maskedEmail ? `Enviamos um código de verificação para ${result.maskedEmail}` : GENERIC_FORGOT_PASSWORD_NOTICE
+          masked ? `Enviamos um código de verificação para ${masked}` : GENERIC_FORGOT_PASSWORD_NOTICE
         );
         setResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
         return;
@@ -1194,12 +1229,13 @@ function ClienteLogin({ onAuthenticated }) {
     // endpoint separado, so pra mostrar "lu***@gmail.com" na Etapa 2 -- se
     // falhar (CPF nao encontrado), cai no aviso generico, sem erro visivel.
     const [, maskedEmailResult] = await Promise.allSettled([
-      forgotPassword(targetCpf),
+      forgotPassword(targetCpf, emailId),
       getMaskedEmailForReset(targetCpf)
     ]);
 
-    if (maskedEmailResult.status === "fulfilled" && maskedEmailResult.value?.maskedEmail) {
-      setResetEmailNotice(`Enviamos um código para ${maskedEmailResult.value.maskedEmail}`);
+    const masked = chosenMasked || (maskedEmailResult.status === "fulfilled" ? maskedEmailResult.value?.maskedEmail : "");
+    if (masked) {
+      setResetEmailNotice(`Enviamos um código para ${masked}`);
     } else {
       setResetEmailNotice(GENERIC_FORGOT_PASSWORD_NOTICE);
     }
@@ -1223,8 +1259,38 @@ function ClienteLogin({ onAuthenticated }) {
 
     setLoading(true);
     try {
-      await requestResetCode(resetCpf);
-      setStep("forgot-otp");
+      // Vários e-mails: escolher antes de enviar. Caso contrário, envia direto como sempre.
+      const options = await fetchEmailOptions(resetCpf);
+      if (options.length > 1) {
+        setResetCode("");
+        setResetToken("");
+        setResendNotice("");
+        setEmailOptions(options);
+        setChosenEmailId(options[0].id);
+        setStep("choose-email");
+      } else {
+        await requestResetCode(resetCpf);
+        setStep("forgot-otp");
+      }
+    } catch (caughtError) {
+      setError(resolveErrorMessage(caughtError, "Não foi possível enviar o código agora."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /** Confirma o e-mail escolhido (vários pontos) e só então envia o código para ele. */
+  async function handleChooseEmailSubmit(event) {
+    event.preventDefault();
+    setError("");
+    if (!chosenEmailId) {
+      setError("Escolha um e-mail para receber o código.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await requestResetCode(resetCpf, chosenEmailId);
+      setStep((current) => (current === "choose-email" ? "forgot-otp" : current));
     } catch (caughtError) {
       setError(resolveErrorMessage(caughtError, "Não foi possível enviar o código agora."));
     } finally {
@@ -1238,7 +1304,7 @@ function ClienteLogin({ onAuthenticated }) {
     setResendNotice("");
     setLoading(true);
     try {
-      await requestResetCode(resetCpf);
+      await requestResetCode(resetCpf, chosenEmailId || undefined);
       setResetCode("");
       setResendNotice("Novo código enviado.");
     } catch (caughtError) {
@@ -1323,6 +1389,8 @@ function ClienteLogin({ onAuthenticated }) {
     setResetConfirmPassword("");
     setResendCooldown(0);
     setResendNotice("");
+    setEmailOptions([]);
+    setChosenEmailId("");
     setError("");
     setStep("cpf");
   }
@@ -1336,6 +1404,8 @@ function ClienteLogin({ onAuthenticated }) {
           ? "Digite sua senha para continuar."
           : step === "forgot-cpf"
             ? "Informe seu CPF ou CNPJ para recuperar o acesso."
+            : step === "choose-email"
+            ? "Escolha para onde enviar o código de verificação."
             : step === "forgot-otp"
               ? flow === "first"
                 ? "Primeiro acesso: confirme o código enviado ao seu e-mail."
@@ -1466,6 +1536,48 @@ function ClienteLogin({ onAuthenticated }) {
 
             <button type="button" className="login-link-forgot" onClick={handleBackToCpf}>
               Voltar para o login
+            </button>
+          </form>
+        ) : step === "choose-email" ? (
+          <form className="login-form" onSubmit={handleChooseEmailSubmit}>
+            <p className="login-hint">
+              Encontramos mais de um e-mail no seu cadastro. Escolha para qual deles enviar o código de verificação.
+            </p>
+
+            <div className="login-email-choices" role="radiogroup" aria-label="E-mail para receber o código">
+              {emailOptions.map((option) => (
+                <label
+                  key={option.id}
+                  className={`login-email-choice${chosenEmailId === option.id ? " is-selected" : ""}`}
+                >
+                  <input
+                    type="radio"
+                    name="cliente-choose-email"
+                    value={option.id}
+                    checked={chosenEmailId === option.id}
+                    onChange={() => {
+                      setError("");
+                      setChosenEmailId(option.id);
+                    }}
+                  />
+                  <span>{option.maskedEmail}</span>
+                </label>
+              ))}
+            </div>
+
+            {error ? <p className="login-error">{error}</p> : null}
+
+            <button className="home-btn home-btn-primary login-submit" type="submit" disabled={loading}>
+              {loading ? <Loader2 size={18} className="cliente-spin" /> : <ArrowRight size={18} />}
+              {loading ? "Enviando código..." : "Enviar código"}
+            </button>
+
+            <button
+              type="button"
+              className="login-link-forgot"
+              onClick={() => (flow === "first" ? handleBackToCpf() : setStep("forgot-cpf"))}
+            >
+              Voltar
             </button>
           </form>
         ) : step === "forgot-otp" ? (

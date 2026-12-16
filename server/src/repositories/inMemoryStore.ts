@@ -21,6 +21,8 @@ export interface CustomerRecord {
   /** Vazio quando o SGP nao tem e-mail cadastrado para o cliente. */
   email: string;
   maskedEmail: string;
+  /** Todos os e-mails distintos do cliente (varios pontos podem ter e-mails diferentes). email = emails[0]. */
+  emails: string[];
 }
 
 export interface DiagnosisRecord {
@@ -79,8 +81,9 @@ export class InMemoryStore {
     return [...this.customers.values()].find((customer) => customer.cpfHash === cpfHash);
   }
 
-  upsertCustomer(input: { id: string; name: string; cpf: string; phone: string; email?: string | undefined }) {
-    const email = input.email ?? "";
+  upsertCustomer(input: { id: string; name: string; cpf: string; phone: string; email?: string | undefined; emails?: string[] | undefined }) {
+    const emails = (input.emails && input.emails.length ? input.emails : input.email ? [input.email] : []).filter(Boolean);
+    const email = input.email ?? emails[0] ?? "";
     const customer: CustomerRecord = {
       id: input.id,
       name: input.name,
@@ -89,7 +92,8 @@ export class InMemoryStore {
       phone: input.phone,
       maskedPhone: maskPhone(input.phone),
       email,
-      maskedEmail: email ? maskEmail(email) : ""
+      maskedEmail: email ? maskEmail(email) : "",
+      emails
     };
     this.customers.set(customer.id, customer);
     return customer;

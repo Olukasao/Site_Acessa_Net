@@ -55,7 +55,8 @@ export function mapSgpCustomer(documento: string, contracts: SgpContractRaw[], i
     name: customerName,
     cpf: normalizedDocument,
     phone: findPhone(contracts),
-    email: findCustomerEmail(contracts)
+    email: findCustomerEmail(contracts),
+    emails: findCustomerEmails(contracts)
   };
 
   /**
@@ -203,32 +204,46 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * formatos precisam ser tratados aqui.
  */
 export function findCustomerEmail(contracts: SgpContractRaw[]) {
+  return findCustomerEmails(contracts)[0] ?? "";
+}
+
+/**
+ * TODOS os e-mails distintos do cliente, varrendo todos os contratos/registros, na ordem em que aparecem.
+ * Um cliente com mais de um ponto pode ter e-mails diferentes por contrato (ex.: atualizaram so o 2o ponto);
+ * o fluxo de recuperacao/primeiro acesso usa esta lista para deixar a pessoa escolher o destino do codigo.
+ */
+export function findCustomerEmails(contracts: SgpContractRaw[]): string[] {
+  const vistos = new Set<string>();
+  const resultado: string[] = [];
+  const adicionar = (bruto: string) => {
+    const value = String(bruto ?? "").trim().toLowerCase();
+    if (EMAIL_PATTERN.test(value) && !vistos.has(value)) {
+      vistos.add(value);
+      resultado.push(value);
+    }
+  };
+
   for (const record of contracts) {
     const emails = Array.isArray(record.emails) ? (record.emails as Record<string, unknown>[]) : [];
     for (const entry of emails) {
       const tipo = String(entry.tipoContato ?? "").toLowerCase();
-      const value = String(entry.contato ?? "").trim();
-      if (tipo.includes("mail") && EMAIL_PATTERN.test(value)) {
-        return value.toLowerCase();
+      if (tipo.includes("mail")) {
+        adicionar(String(entry.contato ?? ""));
       }
     }
 
     const contatos = record.contatos as Record<string, unknown> | undefined;
     const contatosEmails = Array.isArray(contatos?.emails) ? contatos.emails : [];
     for (const raw of contatosEmails) {
-      const value = String(raw ?? "").trim();
-      if (EMAIL_PATTERN.test(value)) {
-        return value.toLowerCase();
-      }
+      adicionar(String(raw ?? ""));
     }
 
-    const direct = pickString(record, ["email", "cliente_email", "clienteEmail", "e_mail"]);
-    if (EMAIL_PATTERN.test(direct)) {
-      return direct.toLowerCase();
+    for (const key of ["email", "cliente_email", "clienteEmail", "e_mail"]) {
+      adicionar(pickString(record, [key]));
     }
   }
 
-  return "";
+  return resultado;
 }
 
 function pickPhoneFromNestedCollections(record: Record<string, unknown>) {

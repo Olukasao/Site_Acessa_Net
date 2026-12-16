@@ -591,15 +591,15 @@ const DEMO_RESET_TOKEN = "demo-reset-token";
  * { status: "unavailable", message } (CPF não encontrado OU cliente sem e-mail -- mesma resposta; a mensagem
  * orienta falar com o suporte). O passo 2 reaproveita verifyResetCode (OTP) e o 3 é setupLocalPassword.
  */
-export async function requestFirstAccessCode(cpf) {
+export async function requestFirstAccessCode(cpf, emailId) {
   if (isDemoDocument(cpf)) {
-    return { status: "sent", maskedEmail: "de***@exemplo.com" };
+    return { status: "sent", maskedEmail: "de***@exemplo.com", emails: [] };
   }
 
   return clienteRequest("/api/auth/local/first-access/request", {
     method: "POST",
     auth: false,
-    body: { cpf: normalizeDocument(cpf) }
+    body: { cpf: normalizeDocument(cpf), ...(emailId ? { emailId } : {}) }
   });
 }
 
@@ -636,7 +636,7 @@ export async function setupLocalPassword(cpf, verificationToken, newPassword, co
  * cadastrado) -- nunca use este retorno para decidir UI diferente por
  * "achou"/"não achou".
  */
-export async function forgotPassword(cpf) {
+export async function forgotPassword(cpf, emailId) {
   if (isDemoDocument(cpf)) {
     return { message: "Enviamos um código de verificação, caso os dados informados estejam cadastrados." };
   }
@@ -644,7 +644,7 @@ export async function forgotPassword(cpf) {
   return clienteRequest("/api/auth/local/forgot-password", {
     method: "POST",
     auth: false,
-    body: { cpf: normalizeDocument(cpf) }
+    body: { cpf: normalizeDocument(cpf), ...(emailId ? { emailId } : {}) }
   });
 }
 
@@ -656,7 +656,7 @@ export async function forgotPassword(cpf) {
  */
 export async function getMaskedEmailForReset(cpf) {
   if (isDemoDocument(cpf)) {
-    return { maskedEmail: "de***@exemplo.com" };
+    return { maskedEmail: "de***@exemplo.com", emails: [] };
   }
 
   return clienteRequest("/api/auth/local/forgot-password/masked-email", {

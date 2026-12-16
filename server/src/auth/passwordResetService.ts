@@ -1,7 +1,7 @@
 import type { AppConfig } from "../config.js";
 import { AppError } from "../errors.js";
 import { hashPassword, hmacSha256, randomId, randomOtp, randomToken, safeEqual, sha256 } from "../security/hash.js";
-import { isValidDocument, maskDocument, normalizeDocument } from "./cpf.js";
+import { isValidDocument, maskDocument, maskEmail, normalizeDocument } from "./cpf.js";
 import { validateNewPassword } from "./passwordPolicy.js";
 import type { InMemoryRateLimiter } from "./rateLimiter.js";
 import { PersistentRateLimiter } from "./persistentRateLimiter.js";
@@ -42,8 +42,16 @@ const GENERIC_UNAVAILABLE_MESSAGE = "Não foi possível concluir agora. Tente no
 /** Mesma senha inicial generica bloqueada pelo fluxo de primeiro acesso (ver localPasswordAuthService.ts). */
 const GENERIC_INITIAL_PASSWORD = "acessanet";
 
+/** Opcao de e-mail para a pessoa escolher o destino do codigo. "id" e opaco (HMAC) -- o endereco nunca sai sem mascara. */
+export interface EmailOption {
+  id: string;
+  maskedEmail: string;
+}
+
 export interface MaskedEmailResult {
   maskedEmail: string;
+  /** Presente (com 2+ itens) quando o CPF tem mais de um e-mail cadastrado; a tela deixa escolher. */
+  emails: EmailOption[];
 }
 
 /**
@@ -54,7 +62,7 @@ export interface MaskedEmailResult {
  *    ou falha de envio. MESMA resposta nos tres casos (nao revela qual), orientando o contato com o suporte.
  */
 export type FirstAccessRequestResult =
-  | { status: "sent"; maskedEmail: string }
+  | { status: "sent"; maskedEmail: string; emails: EmailOption[] }
   | { status: "has_password"; message: string }
   | { status: "unavailable"; message: string };
 
@@ -90,13 +98,40 @@ export class PasswordResetService {
     return sha256(ip || "unknown");
   }
 
+  /** Id opaco e estavel de um e-mail (HMAC), para a tela devolver a escolha sem nunca ver o endereco. */
+  private emailOptionId(email: string) {
+    return hmacSha256(email.trim().toLowerCase(), this.config.otpHashSecret).slice(0, 16);
+  }
+
+  /** Lista de opcoes mascaradas (id + e-mail mascarado) a partir dos e-mails do cliente. */
+  private buildEmailOptions(emails: string[] | undefined): EmailOption[] {
+    const lista = (emails ?? []).filter(Boolean);
+    return lista
+      .map((email) => ({ id: this.emailOptionId(email), maskedEmail: maskEmail(email) }))
+      .filter((option) => option.maskedEmail);
+  }
+
+  /**
+   * Escolhe o e-mail de destino do codigo. SEGURANCA: so aceita um e-mail JA cadastrado no SGP para este CPF;
+   * o cliente manda so o "id" opaco, nunca um endereco. Id invalido/ausente cai no primeiro e-mail (padrao).
+   * Assim a escolha continua sendo prova de posse -- o codigo so chega numa caixa que ja e do titular.
+   */
+  private pickEmail(customer: { email: string; emails?: string[] }, emailId?: string): string {
+    const emails = (customer.emails && customer.emails.length ? customer.emails : [customer.email]).filter(Boolean);
+    if (emailId) {
+      const chosen = emails.find((email) => this.emailOptionId(email) === emailId);
+      if (chosen) return chosen;
+    }
+    return emails[0] ?? customer.email ?? "";
+  }
+
   /**
    * Passo 1: sempre devolve a mesma mensagem generica, exista ou nao o CPF/CNPJ,
    * tenha ou nao e-mail cadastrado, esteja ou nao em cooldown -- so isso
    * evita enumeracao de clientes. So dispara e-mail de verdade quando o documento
    * resolve no SGP, tem e-mail cadastrado e o cooldown de 60s ja passou.
    */
-  async requestReset(input: { cpf: string; ip: string }): Promise<{ message: string }> {
+  async requestReset(input: { cpf: string; ip: string; emailId?: string }): Promise<{ message: string }> {
     const digits = normalizeDocument(input.cpf);
     this.rateLimiter.consume(`password_reset_request:ip:${input.ip}`, REQUEST_RULE);
 
@@ -124,6 +159,12 @@ export class PasswordResetService {
       return { message: GENERIC_SENT_MESSAGE };
     }
 
+    // Destino escolhido pela pessoa (id opaco) ou o primeiro e-mail. So e-mails ja cadastrados no SGP.
+    const targetEmail = this.pickEmail(resolved.customer, input.emailId);
+    if (!targetEmail) {
+      return { message: GENERIC_SENT_MESSAGE };
+    }
+
     const latest = await this.passwordResets.findLatestByCpfHash(cpfHash);
     if (latest && Date.now() - latest.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
       return { message: GENERIC_SENT_MESSAGE };
@@ -139,7 +180,7 @@ export class PasswordResetService {
     });
 
     try {
-      await this.mailer.sendOtpEmail({ to: resolved.customer.email, name: resolved.customer.name, code });
+      await this.mailer.sendOtpEmail({ to: targetEmail, name: resolved.customer.name, code });
     } catch {
       await this.passwordResets.markOtpUsed(request.id, new Date());
       await this.auditLog.record({
@@ -211,7 +252,7 @@ export class PasswordResetService {
       throw new AppError(404, "CUSTOMER_NOT_FOUND", "Não encontramos um cliente com os dados informados.");
     }
 
-    return { maskedEmail: resolved.customer.maskedEmail };
+    return { maskedEmail: resolved.customer.maskedEmail, emails: this.buildEmailOptions(resolved.customer.emails) };
   }
 
   /**
@@ -220,7 +261,7 @@ export class PasswordResetService {
    * verifyCode (devolve um token de uso unico) e o passo 3 e LocalPasswordAuthService.setupPassword.
    * Nunca usa e-mail vindo do cliente e nunca devolve sessao.
    */
-  async requestFirstAccess(input: { cpf: string; ip: string }): Promise<FirstAccessRequestResult> {
+  async requestFirstAccess(input: { cpf: string; ip: string; emailId?: string }): Promise<FirstAccessRequestResult> {
     const digits = normalizeDocument(input.cpf);
     this.rateLimiter.consume(`first_access_request:ip:${input.ip}`, FIRST_ACCESS_IP_RULE);
     await this.persistentLimiter.consume(`first_access_request:ip:${this.ipHash(input.ip)}`, FIRST_ACCESS_IP_RULE);
@@ -264,10 +305,13 @@ export class PasswordResetService {
       return unavailable;
     }
 
-    const maskedEmail = resolved.customer.maskedEmail ?? "";
+    // Destino escolhido pela pessoa (id opaco) ou o primeiro e-mail. So e-mails ja cadastrados no SGP.
+    const targetEmail = this.pickEmail(resolved.customer, input.emailId);
+    const emailOptions = this.buildEmailOptions(resolved.customer.emails);
+    const maskedEmail = targetEmail ? maskEmail(targetEmail) : resolved.customer.maskedEmail ?? "";
     const latest = await this.passwordResets.findLatestByCpfHash(cpfHash);
     if (latest && !latest.otpUsedAt && Date.now() - latest.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
-      return { status: "sent", maskedEmail };
+      return { status: "sent", maskedEmail, emails: emailOptions };
     }
 
     const code = randomOtp();
@@ -280,7 +324,7 @@ export class PasswordResetService {
     });
 
     try {
-      await this.mailer.sendOtpEmail({ to: resolved.customer.email, name: resolved.customer.name, code });
+      await this.mailer.sendOtpEmail({ to: targetEmail, name: resolved.customer.name, code });
     } catch {
       await this.passwordResets.markOtpUsed(request.id, new Date());
       await this.auditLog.record({
@@ -304,7 +348,7 @@ export class PasswordResetService {
       status: "SUCCESS"
     });
 
-    return { status: "sent", maskedEmail };
+    return { status: "sent", maskedEmail, emails: emailOptions };
   }
 
   /** Passo 2: valida o codigo e devolve um reset_token de uso unico (10 min) para o passo 3. */

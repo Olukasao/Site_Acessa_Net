@@ -7,10 +7,13 @@ const documentFieldSchema = z
   .object({
     cpf: z.string().max(18).optional(),
     documento: z.string().max(18).optional(),
-    document: z.string().max(18).optional()
+    document: z.string().max(18).optional(),
+    /** Opcional: id opaco do e-mail escolhido pela pessoa (fluxo de varios e-mails). Ignorado pelos demais endpoints. */
+    emailId: z.string().max(64).optional()
   })
   .transform((body) => ({
-    documento: body.documento ?? body.document ?? body.cpf ?? ""
+    documento: body.documento ?? body.document ?? body.cpf ?? "",
+    emailId: body.emailId
   }));
 
 /**
@@ -62,7 +65,7 @@ export async function registerLocalAuthRoutes(app: FastifyInstance, container: A
   /** Primeiro acesso, passo 1: envia o codigo (OTP) para o e-mail cadastrado no SGP. Nao revela se o CPF existe. */
   app.post("/api/auth/local/first-access/request", async (request) => {
     const body = parseBody(documentFieldSchema, request.body);
-    return container.passwordResetService.requestFirstAccess({ cpf: body.documento, ip: clientIp(request) });
+    return container.passwordResetService.requestFirstAccess({ cpf: body.documento, ip: clientIp(request), ...(body.emailId ? { emailId: body.emailId } : {}) });
   });
 
   /** Primeiro acesso, passo 3: cria a senha com o token de verificacao. NAO devolve sessao -- o cliente faz login em seguida. */
@@ -103,7 +106,7 @@ export async function registerLocalAuthRoutes(app: FastifyInstance, container: A
 
   app.post("/api/auth/local/forgot-password", async (request) => {
     const body = parseBody(documentFieldSchema, request.body);
-    return container.passwordResetService.requestReset({ cpf: body.documento, ip: clientIp(request) });
+    return container.passwordResetService.requestReset({ cpf: body.documento, ip: clientIp(request), ...(body.emailId ? { emailId: body.emailId } : {}) });
   });
 
   /**
