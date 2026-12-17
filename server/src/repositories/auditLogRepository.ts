@@ -12,7 +12,9 @@ export type AuthAuditEventType =
   | "PASSWORD_RESET_REQUESTED"
   | "PASSWORD_RESET_CODE_VERIFIED"
   | "PASSWORD_RESET_COMPLETED"
-  | "PASSWORD_CHANGED";
+  | "PASSWORD_CHANGED"
+  /** Passo 1 do login (o cliente digitou o CPF/CNPJ). */
+  | "LOGIN_CHECK";
 
 /** Motivos de falha genericos e seguros para auditoria. NUNCA incluir a senha digitada, o codigo OTP ou qualquer dado sensivel aqui. */
 export type AuthFailureReason =

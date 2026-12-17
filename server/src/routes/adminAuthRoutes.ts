@@ -38,15 +38,53 @@ function clientIpHash(request: FastifyRequest) {
   return sha256(clientIp(request));
 }
 
+/**
+ * E-mail digitado numa tentativa de login que falhou, mascarado: guarda o
+ * bastante para reconhecer quem era ("lu***@acessanet.com.br") sem gravar
+ * por inteiro algo que pode ser, por engano, a propria senha.
+ */
+export function maskLoginEmail(raw: string) {
+  const value = raw.trim().toLowerCase().slice(0, 200);
+  const at = value.lastIndexOf("@");
+  if (at <= 0) return `${value.slice(0, 2)}***`;
+  return `${value.slice(0, Math.min(2, at))}***${value.slice(at)}`;
+}
+
 export async function registerAdminAuthRoutes(app: FastifyInstance, container: AppContainer) {
   app.post("/admin/api/auth/login", async (request) => {
     const body = parseBody(loginSchema, request.body);
-    const result = await container.adminAuthService.login({
-      email: body.email,
-      password: body.password,
-      ip: clientIp(request),
-      userAgent: userAgent(request)
-    });
+    let result;
+    try {
+      result = await container.adminAuthService.login({
+        email: body.email,
+        password: body.password,
+        ip: clientIp(request),
+        userAgent: userAgent(request)
+      });
+    } catch (error) {
+      // Tentativa errada ou bloqueada no Admin: deixa rastro (IP, e-mail mascarado,
+      // se o e-mail existe) para dar para investigar depois. Nunca a senha.
+      if (error instanceof AppError && (error.statusCode === 401 || error.statusCode === 429)) {
+        const blocked = error.statusCode === 429;
+        const known = await container.adminUsers.findByEmail(body.email).catch(() => null);
+        const emailMasked = maskLoginEmail(body.email);
+        request.log.warn(
+          { securityEvent: blocked ? "ADMIN_LOGIN_BLOCKED" : "ADMIN_LOGIN_FAILED", ip: clientIp(request), emailMasked, emailExists: Boolean(known) },
+          "Admin login recusado"
+        );
+        await container.adminAuditLog
+          .record({
+            adminUserId: known?.id ?? null,
+            adminEmail: emailMasked,
+            action: blocked ? "ADMIN_LOGIN_BLOCKED" : "ADMIN_LOGIN_FAILED",
+            ipHash: clientIpHash(request),
+            userAgent: userAgent(request),
+            afterSnapshot: { emailExists: Boolean(known) }
+          })
+          .catch(() => undefined);
+      }
+      throw error;
+    }
     await container.adminAuditLog.record({
       adminUserId: result.admin.id,
       adminEmail: result.admin.email,

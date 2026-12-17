@@ -111,7 +111,7 @@ export class LocalPasswordAuthService {
    * por e-mail (mensagem "fale com o suporte"); e ainda e possivel saber se um CPF JA TEM senha (necessario p/ a
    * UX de escolher entre "digite a senha" e "primeiro acesso") -- mitigado por limite por IP e por CPF.
    */
-  async checkAccess(input: { cpf: string; ip: string }): Promise<{ hasPassword: boolean }> {
+  async checkAccess(input: { cpf: string; ip: string; userAgent?: string | undefined }): Promise<{ hasPassword: boolean }> {
     const digits = normalizeDocument(input.cpf);
 
     this.rateLimiter.consume(`local_check:ip:${input.ip}`, { limit: 30, windowMs: 60_000, cooldownMs: 60_000 });
@@ -128,6 +128,18 @@ export class LocalPasswordAuthService {
     await this.persistentLimiter.consume(`local_check:cpf:${cpfHash}`, CHECK_CPF_RULE);
 
     const profile = await this.authProfiles.findByCpfHash(cpfHash);
+    // Registra qual CPF foi consultado e de qual IP: sem isso uma visita a Central
+    // so deixa rastro se o login falhar, e nao da para ligar um IP suspeito a um cliente.
+    await this.auditLog.record({
+      eventType: "LOGIN_CHECK",
+      customerId: profile?.sgpCustomerId ?? null,
+      cpfHash,
+      cpfMasked: maskDocument(digits),
+      ipHash: this.ipHash(input.ip),
+      userAgent: input.userAgent,
+      status: "SUCCESS",
+      metadata: { hasPassword: Boolean(profile?.passwordHash) }
+    });
     return { hasPassword: Boolean(profile?.passwordHash) };
   }
 

@@ -59,7 +59,7 @@ function userAgent(request: FastifyRequest) {
 export async function registerLocalAuthRoutes(app: FastifyInstance, container: AppContainer) {
   app.post("/api/auth/local/check", async (request) => {
     const body = parseBody(documentFieldSchema, request.body);
-    return container.localPasswordAuthService.checkAccess({ cpf: body.documento, ip: clientIp(request) });
+    return container.localPasswordAuthService.checkAccess({ cpf: body.documento, ip: clientIp(request), userAgent: userAgent(request) });
   });
 
   /** Primeiro acesso, passo 1: envia o codigo (OTP) para o e-mail cadastrado no SGP. Nao revela se o CPF existe. */

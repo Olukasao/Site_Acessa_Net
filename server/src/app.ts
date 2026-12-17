@@ -61,6 +61,18 @@ export function isLegacySpaPath(url: string) {
   return LEGACY_SPA_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+/**
+ * true quando o caminho parece pedir um arquivo (algum trecho com ponto:
+ * /.env, /data/auth.sqlite, /backup.zip) ou bate num prefixo classico de
+ * robo (WordPress, cgi-bin). Nenhuma rota do SPA tem ponto.
+ */
+export function isProbablyFilePath(url: string) {
+  const pathname = (url.split(/[?#]/)[0] ?? "").toLowerCase();
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.some((segment) => segment.includes("."))) return true;
+  return /^\/(wp-|wordpress|cgi-bin)/.test(pathname);
+}
+
 /** Numero de hops vira funcao equivalente (o tipo do Fastify nao aceita number, o runtime sim). */
 function resolveTrustProxy(value: boolean | number | string) {
   if (typeof value === "number") {
@@ -276,6 +288,17 @@ export async function buildApp(container: AppContainer = createContainer()) {
        */
       if (isLegacySpaPath(url) && fs.existsSync(path.join(container.config.staticDir, "legacy.html"))) {
         return reply.sendFile("legacy.html");
+      }
+      /**
+       * Caminho com cara de arquivo (/.env, /data/auth.sqlite, /wp-login.php,
+       * /backup.zip...) que nao existe: nenhuma rota do site e assim. Responde
+       * 404 (com a pagina do site, para quem chegou por link velho), em vez de
+       * 200 -- robos de invasao deixam de achar que "encontraram" algo e os
+       * logs param de mostrar falso sucesso.
+       */
+      if (isProbablyFilePath(url)) {
+        reply.header("Cache-Control", "no-store");
+        return reply.code(404).sendFile("index.html");
       }
       return reply.sendFile("index.html");
     }
