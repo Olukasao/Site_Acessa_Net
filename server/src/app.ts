@@ -73,6 +73,16 @@ export function isProbablyFilePath(url: string) {
   return /^\/(wp-|wordpress|cgi-bin)/.test(pathname);
 }
 
+/**
+ * O painel saiu de /admin (nome que todo robo testa) para /bastidores. O
+ * endereco velho responde 404 como qualquer pagina inexistente, sem apontar
+ * para o novo. A API continua em /admin/api (exige login de qualquer forma).
+ */
+export function isRetiredAdminPath(url: string) {
+  const pathname = (url.split(/[?#]/)[0] ?? "").toLowerCase();
+  return pathname === "/admin" || (pathname.startsWith("/admin/") && !pathname.startsWith("/admin/api/"));
+}
+
 /** Numero de hops vira funcao equivalente (o tipo do Fastify nao aceita number, o runtime sim). */
 function resolveTrustProxy(value: boolean | number | string) {
   if (typeof value === "number") {
@@ -296,7 +306,7 @@ export async function buildApp(container: AppContainer = createContainer()) {
        * 200 -- robos de invasao deixam de achar que "encontraram" algo e os
        * logs param de mostrar falso sucesso.
        */
-      if (isProbablyFilePath(url)) {
+      if (isProbablyFilePath(url) || isRetiredAdminPath(url)) {
         reply.header("Cache-Control", "no-store");
         return reply.code(404).sendFile("index.html");
       }

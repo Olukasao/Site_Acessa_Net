@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isProbablyFilePath } from "../src/app.js";
+import { isProbablyFilePath, isRetiredAdminPath } from "../src/app.js";
 import { maskLoginEmail } from "../src/routes/adminAuthRoutes.js";
 
 describe("isProbablyFilePath", () => {
@@ -32,5 +32,12 @@ describe("maskLoginEmail", () => {
     expect(maskLoginEmail(" Lucas@AcessaNet.com.br ")).toBe("lu***@acessanet.com.br");
     expect(maskLoginEmail("a@x.com")).toBe("a***@x.com");
     expect(maskLoginEmail("senhasemarroba")).toBe("se***");
+  });
+});
+
+describe("isRetiredAdminPath", () => {
+  it("o painel antigo em /admin vira 404; /bastidores e a API seguem", () => {
+    for (const url of ["/admin", "/admin/", "/admin/login", "/admin/contratacoes?x=1", "/ADMIN"]) expect(isRetiredAdminPath(url), url).toBe(true);
+    for (const url of ["/bastidores", "/bastidores/contratacoes", "/admin/api/auth/login", "/administrativo-x", "/"]) expect(isRetiredAdminPath(url), url).toBe(false);
   });
 });

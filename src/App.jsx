@@ -38,7 +38,7 @@ function ScrollManager() {
 
 // Painel admin: app à parte, também fora do header/rodapé do site.
 function isAdminPath(pathname) {
-  return /^\/admin(\/|$)/.test(pathname);
+  return /^\/bastidores(\/|$)/.test(pathname);
 }
 
 // A Central do Assinante é um app à parte (menu lateral próprio, sem o
@@ -70,7 +70,7 @@ export default function App() {
     return (
       <Suspense fallback={<div style={{ minHeight: "100dvh", background: "var(--surface-2)" }} />}>
         <Routes>
-          <Route path="/admin/*" element={<AdminArea />} />
+          <Route path="/bastidores/*" element={<AdminArea />} />
         </Routes>
       </Suspense>
     );

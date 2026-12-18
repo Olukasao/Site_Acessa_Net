@@ -131,21 +131,21 @@ const AUDIENCE_TYPE_LABELS = {
 };
 
 const ADMIN_SECTIONS = [
-  { key: "overview", path: "/admin", label: "Visão Geral", icon: LayoutDashboard },
-  { key: "contratacoes", path: "/admin/contratacoes", label: "Contratações", icon: ClipboardSignature },
-  { key: "vendedores", path: "/admin/vendedores", label: "Vendedores", icon: Trophy },
-  { key: "notices", path: "/admin/avisos", label: "Avisos", icon: Bell },
-  { key: "marketing", path: "/admin/marketing", label: "Marketing", icon: Megaphone },
-  { key: "bugs", path: "/admin/bugs", label: "Bugs relatados", icon: Bug },
-  { key: "curriculos", path: "/admin/curriculos", label: "Currículos", icon: Briefcase },
-  { key: "chamados", path: "/admin/chamados", label: "Chamados", icon: Headset },
-  { key: "avaliacoes", path: "/admin/avaliacoes", label: "Avaliações", icon: Star },
-  { key: "localizacoes", path: "/admin/localizacoes", label: "Localizações", icon: MapPin },
-  { key: "roteadores", path: "/admin/roteadores", label: "Roteadores", icon: Wifi },
-  { key: "errosapp", path: "/admin/erros-app", label: "Erros do app", icon: Smartphone },
-  { key: "central", path: "/admin/central", label: "Central", icon: BarChart3 },
-  { key: "clients", path: "/admin/clientes", label: "Clientes", icon: Users },
-  { key: "activity", path: "/admin/historico", label: "Histórico", icon: Activity }
+  { key: "overview", path: "/bastidores", label: "Visão Geral", icon: LayoutDashboard },
+  { key: "contratacoes", path: "/bastidores/contratacoes", label: "Contratações", icon: ClipboardSignature },
+  { key: "vendedores", path: "/bastidores/vendedores", label: "Vendedores", icon: Trophy },
+  { key: "notices", path: "/bastidores/avisos", label: "Avisos", icon: Bell },
+  { key: "marketing", path: "/bastidores/marketing", label: "Marketing", icon: Megaphone },
+  { key: "bugs", path: "/bastidores/bugs", label: "Bugs relatados", icon: Bug },
+  { key: "curriculos", path: "/bastidores/curriculos", label: "Currículos", icon: Briefcase },
+  { key: "chamados", path: "/bastidores/chamados", label: "Chamados", icon: Headset },
+  { key: "avaliacoes", path: "/bastidores/avaliacoes", label: "Avaliações", icon: Star },
+  { key: "localizacoes", path: "/bastidores/localizacoes", label: "Localizações", icon: MapPin },
+  { key: "roteadores", path: "/bastidores/roteadores", label: "Roteadores", icon: Wifi },
+  { key: "errosapp", path: "/bastidores/erros-app", label: "Erros do app", icon: Smartphone },
+  { key: "central", path: "/bastidores/central", label: "Central", icon: BarChart3 },
+  { key: "clients", path: "/bastidores/clientes", label: "Clientes", icon: Users },
+  { key: "activity", path: "/bastidores/historico", label: "Histórico", icon: Activity }
 ];
 
 const BUG_REPORT_CATEGORIES = [
@@ -313,24 +313,24 @@ function pageTitle(pageKey) {
 }
 
 function getPageKey(pathname) {
-  if (pathname === "/admin/login") return "login";
-  if (pathname === "/admin" || pathname === "/admin/") return "overview";
-	  if (pathname === "/admin/central") return "central";
-	  if (pathname === "/admin/clientes") return "clients";
-	  if (pathname === "/admin/historico") return "activity";
-	  if (pathname === "/admin/bugs") return "bugs";
-	  if (pathname === "/admin/curriculos") return "curriculos";
+  if (pathname === "/bastidores/login") return "login";
+  if (pathname === "/bastidores" || pathname === "/bastidores/") return "overview";
+	  if (pathname === "/bastidores/central") return "central";
+	  if (pathname === "/bastidores/clientes") return "clients";
+	  if (pathname === "/bastidores/historico") return "activity";
+	  if (pathname === "/bastidores/bugs") return "bugs";
+	  if (pathname === "/bastidores/curriculos") return "curriculos";
 	  // /admin/leads era o pedido de plano antigo; os pedidos agora estão em Contratações.
-	  if (pathname === "/admin/contratacoes" || pathname === "/admin/leads") return "contratacoes";
-	  if (pathname === "/admin/vendedores") return "vendedores";
-	  if (pathname === "/admin/chamados") return "chamados";
-	  if (pathname === "/admin/avaliacoes") return "avaliacoes";
-	  if (pathname === "/admin/localizacoes") return "localizacoes";
-	  if (pathname === "/admin/roteadores") return "roteadores";
-	  if (pathname === "/admin/erros-app") return "errosapp";
-	  if (pathname === "/admin/avisos") return "notices";
-	  if (pathname === "/admin/marketing") return "marketing";
-  if (pathname === "/admin/avisos/novo") return "new";
+	  if (pathname === "/bastidores/contratacoes" || pathname === "/bastidores/leads") return "contratacoes";
+	  if (pathname === "/bastidores/vendedores") return "vendedores";
+	  if (pathname === "/bastidores/chamados") return "chamados";
+	  if (pathname === "/bastidores/avaliacoes") return "avaliacoes";
+	  if (pathname === "/bastidores/localizacoes") return "localizacoes";
+	  if (pathname === "/bastidores/roteadores") return "roteadores";
+	  if (pathname === "/bastidores/erros-app") return "errosapp";
+	  if (pathname === "/bastidores/avisos") return "notices";
+	  if (pathname === "/bastidores/marketing") return "marketing";
+  if (pathname === "/bastidores/avisos/novo") return "new";
   const editMatch = /^\/admin\/avisos\/([^/]+)$/.exec(pathname);
   if (editMatch) return { key: "edit", id: editMatch[1] };
   return "overview";
@@ -416,7 +416,7 @@ export default function AdminArea() {
   async function handleLogout() {
     await adminLogout().catch(() => {});
     setAdmin(null);
-    navigate("/admin/login", { replace: true });
+    navigate("/bastidores/login", { replace: true });
   }
 
   if (bootstrapping) {
@@ -550,7 +550,7 @@ export default function AdminArea() {
             clearAdminTokens();
             setChangingPassword(false);
             setAdmin(null);
-            navigate("/admin/login", { replace: true });
+            navigate("/bastidores/login", { replace: true });
           }}
         />
       ) : null}
@@ -4313,7 +4313,7 @@ function NoticesListPage({ admin, onNavigate }) {
     try {
       const copy = await duplicateNotice(notice.id);
       await load();
-      onNavigate(`/admin/avisos/${copy.id}`);
+      onNavigate(`/bastidores/avisos/${copy.id}`);
     } catch (caughtError) {
       setError(caughtError instanceof AdminApiError ? caughtError.message : "Não foi possível duplicar o aviso.");
     } finally {
@@ -4339,7 +4339,7 @@ function NoticesListPage({ admin, onNavigate }) {
       <div className="admin-page-head">
         <h2>Avisos da Central</h2>
         {can(admin, "avisos.create") ? (
-          <button type="button" className="admin-btn admin-btn-primary" onClick={() => onNavigate("/admin/avisos/novo")}>
+          <button type="button" className="admin-btn admin-btn-primary" onClick={() => onNavigate("/bastidores/avisos/novo")}>
             <Plus size={16} />
             Novo aviso
           </button>
@@ -4410,7 +4410,7 @@ function NoticesListPage({ admin, onNavigate }) {
                   <button
                     type="button"
                     className="admin-btn admin-btn-soft"
-                    onClick={() => onNavigate(`/admin/avisos/${notice.id}`)}
+                    onClick={() => onNavigate(`/bastidores/avisos/${notice.id}`)}
                   >
                     <Pencil size={15} />
                     Editar
@@ -4742,7 +4742,7 @@ function NoticeFormPage({ admin, mode, noticeId, onNavigate }) {
     if (dirty && !window.confirm("Você tem alterações não salvas. Sair sem salvar?")) {
       return;
     }
-    onNavigate("/admin/avisos");
+    onNavigate("/bastidores/avisos");
   }
 
   async function handleSubmit(event) {
@@ -4755,7 +4755,7 @@ function NoticeFormPage({ admin, mode, noticeId, onNavigate }) {
       if (mode === "create") {
         const created = await createNotice(payload);
         setDirty(false);
-        onNavigate(`/admin/avisos/${created.id}`);
+        onNavigate(`/bastidores/avisos/${created.id}`);
       } else {
         const updated = await updateNotice(noticeId, { ...payload, expectedVersion });
         setDirty(false);
