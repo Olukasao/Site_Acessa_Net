@@ -5,6 +5,7 @@ import { AppError } from "../errors.js";
 import { requireAdminAuth } from "../auth/adminAuthenticate.js";
 import { parseBody } from "./validation.js";
 import { safeEqual, sha256 } from "../security/hash.js";
+import type { AdminAuditLogEntry } from "../repositories/adminAuditLogRepository.js";
 
 const loginSchema = z.object({
   email: z.string().trim().min(1).max(200),
@@ -68,20 +69,28 @@ export async function registerAdminAuthRoutes(app: FastifyInstance, container: A
       reply.header("Cache-Control", "no-store");
       const repo = container.adminAuditLog;
       if (!repo.listLoginFailures || !repo.lastLoginFailureId) return { ultimoId: 0, items: [] };
-      const raw = (request.query as Record<string, unknown> | undefined)?.depois;
-      const depois = Number(raw);
-      if (raw === undefined || raw === "" || !Number.isInteger(depois) || depois < 0) {
-        return { ultimoId: await repo.lastLoginFailureId(), items: [] };
-      }
-      const rows = await repo.listLoginFailures(depois, 50);
-      const items = rows.map((row) => ({
+      const query = (request.query as Record<string, unknown> | undefined) ?? {};
+      const toItem = (row: AdminAuditLogEntry) => ({
         id: row.id,
         bloqueado: row.action === "ADMIN_LOGIN_BLOCKED",
         email: row.adminEmail ?? null,
         emailExiste: Boolean(row.afterSnapshot?.emailExists),
         ip: typeof row.afterSnapshot?.ip === "string" ? row.afterSnapshot.ip : null,
         quando: row.createdAt.toISOString()
-      }));
+      });
+      // Lista para o Admin do Workspace: as mais recentes primeiro (no maximo 500).
+      const recentes = Number(query.recentes);
+      if (query.recentes !== undefined && Number.isInteger(recentes) && recentes > 0 && repo.listRecentLoginFailures) {
+        const rows = await repo.listRecentLoginFailures(Math.min(recentes, 500));
+        return { ultimoId: rows[0]?.id ?? 0, items: rows.map(toItem) };
+      }
+      const raw = query.depois;
+      const depois = Number(raw);
+      if (raw === undefined || raw === "" || !Number.isInteger(depois) || depois < 0) {
+        return { ultimoId: await repo.lastLoginFailureId(), items: [] };
+      }
+      const rows = await repo.listLoginFailures(depois, 50);
+      const items = rows.map(toItem);
       return { ultimoId: rows.length ? rows[rows.length - 1]!.id : depois, items };
     });
   }

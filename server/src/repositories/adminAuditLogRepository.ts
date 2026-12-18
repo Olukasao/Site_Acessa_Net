@@ -70,6 +70,8 @@ export interface AdminAuditLogRepository {
   listByNotice(noticeId: string): Promise<AdminAuditLogEntry[]>;
   /** Logins recusados/bloqueados no Admin com id maior que `afterId` (mais antigo primeiro), para o aviso no Workspace. */
   listLoginFailures?(afterId: number, limit: number): Promise<AdminAuditLogEntry[]>;
+  /** Os `limit` logins recusados mais recentes (mais novo primeiro), para a lista no Admin do Workspace. */
+  listRecentLoginFailures?(limit: number): Promise<AdminAuditLogEntry[]>;
   /** Maior id de log de login recusado (0 se nenhum). */
   lastLoginFailureId?(): Promise<number>;
 }
@@ -143,6 +145,13 @@ export class SqliteAdminAuditLogRepository implements AdminAuditLogRepository {
     return rows.map(fromRow);
   }
 
+  async listRecentLoginFailures(limit: number): Promise<AdminAuditLogEntry[]> {
+    const rows = this.db
+      .prepare(`SELECT * FROM admin_audit_logs WHERE action IN ${LOGIN_FAILURE_ACTIONS} ORDER BY id DESC LIMIT ?`)
+      .all(limit) as unknown as AdminAuditLogRow[];
+    return rows.map(fromRow);
+  }
+
   async lastLoginFailureId(): Promise<number> {
     const row = this.db.prepare(`SELECT MAX(id) AS id FROM admin_audit_logs WHERE action IN ${LOGIN_FAILURE_ACTIONS}`).get() as { id: number | null } | undefined;
     return Number(row?.id ?? 0);
@@ -184,6 +193,11 @@ export class MysqlAdminAuditLogRepository implements AdminAuditLogRepository {
       `SELECT * FROM admin_audit_logs WHERE action IN ${LOGIN_FAILURE_ACTIONS} AND id > ? ORDER BY id ASC LIMIT ?`,
       [afterId, limit]
     );
+    return (rows as AdminAuditLogRow[]).map(fromRow);
+  }
+
+  async listRecentLoginFailures(limit: number): Promise<AdminAuditLogEntry[]> {
+    const [rows] = await this.pool.query(`SELECT * FROM admin_audit_logs WHERE action IN ${LOGIN_FAILURE_ACTIONS} ORDER BY id DESC LIMIT ?`, [limit]);
     return (rows as AdminAuditLogRow[]).map(fromRow);
   }
 

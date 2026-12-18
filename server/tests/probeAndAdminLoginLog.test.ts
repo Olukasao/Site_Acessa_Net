@@ -84,3 +84,18 @@ describe("GET /api/integracoes/seguranca/admin-login-falhas", () => {
     await a.close();
   });
 });
+
+describe("admin-login-falhas?recentes", () => {
+  it("lista as mais recentes primeiro", async () => {
+    const { buildApp } = await import("../src/app.js");
+    const { createContainer } = await import("../src/container.js");
+    const FEED = "feed-token-de-teste-1234567890";
+    const a = await buildApp(createContainer({ env: "test", sqlitePath: ":memory:", sgp: { basicUsername: "t", basicPassword: "t" }, contractFeed: { token: FEED } } as never));
+    for (const email of ["um@x.com", "dois@x.com"]) {
+      await a.inject({ method: "POST", url: "/admin/api/auth/login", payload: { email, password: "errada-123" } });
+    }
+    const body = (await a.inject({ method: "GET", url: "/api/integracoes/seguranca/admin-login-falhas?recentes=10", headers: { authorization: `Bearer ${FEED}` } })).json();
+    expect(body.items.map((i: { email: string }) => i.email)).toEqual(["do***@x.com", "um***@x.com"]);
+    await a.close();
+  });
+});
