@@ -68,7 +68,13 @@ export interface AdminAuditLogEntry extends AdminAuditLogInput {
 export interface AdminAuditLogRepository {
   record(input: AdminAuditLogInput): Promise<void>;
   listByNotice(noticeId: string): Promise<AdminAuditLogEntry[]>;
+  /** Logins recusados/bloqueados no Admin com id maior que `afterId` (mais antigo primeiro), para o aviso no Workspace. */
+  listLoginFailures?(afterId: number, limit: number): Promise<AdminAuditLogEntry[]>;
+  /** Maior id de log de login recusado (0 se nenhum). */
+  lastLoginFailureId?(): Promise<number>;
 }
+
+const LOGIN_FAILURE_ACTIONS = "('ADMIN_LOGIN_FAILED','ADMIN_LOGIN_BLOCKED')";
 
 const USER_AGENT_MAX_LENGTH = 255;
 
@@ -130,6 +136,18 @@ export class SqliteAdminAuditLogRepository implements AdminAuditLogRepository {
     return rows.map(fromRow);
   }
 
+  async listLoginFailures(afterId: number, limit: number): Promise<AdminAuditLogEntry[]> {
+    const rows = this.db
+      .prepare(`SELECT * FROM admin_audit_logs WHERE action IN ${LOGIN_FAILURE_ACTIONS} AND id > ? ORDER BY id ASC LIMIT ?`)
+      .all(afterId, limit) as unknown as AdminAuditLogRow[];
+    return rows.map(fromRow);
+  }
+
+  async lastLoginFailureId(): Promise<number> {
+    const row = this.db.prepare(`SELECT MAX(id) AS id FROM admin_audit_logs WHERE action IN ${LOGIN_FAILURE_ACTIONS}`).get() as { id: number | null } | undefined;
+    return Number(row?.id ?? 0);
+  }
+
 }
 
 export class MysqlAdminAuditLogRepository implements AdminAuditLogRepository {
@@ -159,6 +177,19 @@ export class MysqlAdminAuditLogRepository implements AdminAuditLogRepository {
       [noticeId]
     );
     return (rows as AdminAuditLogRow[]).map(fromRow);
+  }
+
+  async listLoginFailures(afterId: number, limit: number): Promise<AdminAuditLogEntry[]> {
+    const [rows] = await this.pool.query(
+      `SELECT * FROM admin_audit_logs WHERE action IN ${LOGIN_FAILURE_ACTIONS} AND id > ? ORDER BY id ASC LIMIT ?`,
+      [afterId, limit]
+    );
+    return (rows as AdminAuditLogRow[]).map(fromRow);
+  }
+
+  async lastLoginFailureId(): Promise<number> {
+    const [rows] = await this.pool.query(`SELECT MAX(id) AS id FROM admin_audit_logs WHERE action IN ${LOGIN_FAILURE_ACTIONS}`);
+    return Number((rows as Array<{ id: number | null }>)[0]?.id ?? 0);
   }
 
 }

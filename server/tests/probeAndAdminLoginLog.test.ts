@@ -41,3 +41,46 @@ describe("isRetiredAdminPath", () => {
     for (const url of ["/bastidores", "/bastidores/contratacoes", "/admin/api/auth/login", "/administrativo-x", "/"]) expect(isRetiredAdminPath(url), url).toBe(false);
   });
 });
+
+describe("GET /api/integracoes/seguranca/admin-login-falhas", () => {
+  const FEED = "feed-token-de-teste-1234567890";
+  async function app() {
+    const { buildApp } = await import("../src/app.js");
+    const { createContainer } = await import("../src/container.js");
+    return buildApp(createContainer({ env: "test", sqlitePath: ":memory:", sgp: { basicUsername: "t", basicPassword: "t" }, contractFeed: { token: FEED } } as never));
+  }
+
+  it("exige o token do feed", async () => {
+    const a = await app();
+    expect((await a.inject({ method: "GET", url: "/api/integracoes/seguranca/admin-login-falhas" })).statusCode).toBe(401);
+    await a.close();
+  });
+
+  it("devolve cada login recusado depois do id informado, sem senha", async () => {
+    const a = await app();
+    const auth = { authorization: `Bearer ${FEED}` };
+    const inicio = (await a.inject({ method: "GET", url: "/api/integracoes/seguranca/admin-login-falhas", headers: auth })).json();
+    expect(inicio.items).toEqual([]);
+
+    const login = await a.inject({
+      method: "POST",
+      url: "/admin/api/auth/login",
+      headers: { "x-forwarded-for": "203.0.113.9" },
+      payload: { email: "invasor@exemplo.com", password: "senha-secreta-1" }
+    });
+    expect(login.statusCode).toBe(401);
+
+    const res = await a.inject({ method: "GET", url: `/api/integracoes/seguranca/admin-login-falhas?depois=${inicio.ultimoId}`, headers: auth });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0]).toMatchObject({ bloqueado: false, email: "in***@exemplo.com", emailExiste: false });
+    expect(typeof body.items[0].ip).toBe("string");
+    expect(JSON.stringify(body)).not.toContain("senha-secreta-1");
+    expect(body.ultimoId).toBe(body.items[0].id);
+
+    const depois = (await a.inject({ method: "GET", url: `/api/integracoes/seguranca/admin-login-falhas?depois=${body.ultimoId}`, headers: auth })).json();
+    expect(depois.items).toEqual([]);
+    await a.close();
+  });
+});

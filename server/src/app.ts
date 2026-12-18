@@ -359,6 +359,8 @@ export async function buildApp(container: AppContainer = createContainer()) {
       "POST /api/wifi/radius/authorize",
       /** Feed de contratacoes pendentes para o chat interno (token proprio, ver contractRequestRoutes.ts). */
       "GET /api/integracoes/contratacoes/pendentes",
+      /** Logins recusados no painel do site, para o aviso no Workspace (mesmo token; ver adminAuthRoutes.ts). */
+      "GET /api/integracoes/seguranca/admin-login-falhas",
       /** Pedidos que ja sairam de "novo" (em atendimento, cancelados com motivo, encerrados) para a aba Contratacoes do Workspace (mesmo token). */
       "GET /api/integracoes/contratacoes/andamento",
       /** Avaliacoes respondidas por protocolo, para o painel de atendimento dos tecnicos da Agenda (mesmo token do feed acima). */

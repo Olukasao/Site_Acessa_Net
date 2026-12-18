@@ -4,7 +4,7 @@ import type { AppContainer } from "../container.js";
 import { AppError } from "../errors.js";
 import { requireAdminAuth } from "../auth/adminAuthenticate.js";
 import { parseBody } from "./validation.js";
-import { sha256 } from "../security/hash.js";
+import { safeEqual, sha256 } from "../security/hash.js";
 
 const loginSchema = z.object({
   email: z.string().trim().min(1).max(200),
@@ -51,6 +51,41 @@ export function maskLoginEmail(raw: string) {
 }
 
 export async function registerAdminAuthRoutes(app: FastifyInstance, container: AppContainer) {
+  /**
+   * Aviso no Workspace a cada login recusado no painel (/bastidores): o chat interno
+   * consulta aqui de tempos em tempos (sistema a sistema, mesmo token do feed de
+   * contratacoes). Sem `depois` devolve so o ultimo id, para o chat nao avisar o
+   * que ja tinha acontecido antes de ele ligar. Nunca devolve senha.
+   */
+  const feedToken = container.config.contractFeed.token;
+  if (feedToken) {
+    app.get("/api/integracoes/seguranca/admin-login-falhas", async (request, reply) => {
+      const header = request.headers.authorization;
+      const provided = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7) : "";
+      if (!provided || !safeEqual(provided, feedToken)) {
+        throw new AppError(401, "FEED_TOKEN_REQUIRED", "Token ausente ou inválido.");
+      }
+      reply.header("Cache-Control", "no-store");
+      const repo = container.adminAuditLog;
+      if (!repo.listLoginFailures || !repo.lastLoginFailureId) return { ultimoId: 0, items: [] };
+      const raw = (request.query as Record<string, unknown> | undefined)?.depois;
+      const depois = Number(raw);
+      if (raw === undefined || raw === "" || !Number.isInteger(depois) || depois < 0) {
+        return { ultimoId: await repo.lastLoginFailureId(), items: [] };
+      }
+      const rows = await repo.listLoginFailures(depois, 50);
+      const items = rows.map((row) => ({
+        id: row.id,
+        bloqueado: row.action === "ADMIN_LOGIN_BLOCKED",
+        email: row.adminEmail ?? null,
+        emailExiste: Boolean(row.afterSnapshot?.emailExists),
+        ip: typeof row.afterSnapshot?.ip === "string" ? row.afterSnapshot.ip : null,
+        quando: row.createdAt.toISOString()
+      }));
+      return { ultimoId: rows.length ? rows[rows.length - 1]!.id : depois, items };
+    });
+  }
+
   app.post("/admin/api/auth/login", async (request) => {
     const body = parseBody(loginSchema, request.body);
     let result;
@@ -79,7 +114,7 @@ export async function registerAdminAuthRoutes(app: FastifyInstance, container: A
             action: blocked ? "ADMIN_LOGIN_BLOCKED" : "ADMIN_LOGIN_FAILED",
             ipHash: clientIpHash(request),
             userAgent: userAgent(request),
-            afterSnapshot: { emailExists: Boolean(known) }
+            afterSnapshot: { emailExists: Boolean(known), ip: clientIp(request) }
           })
           .catch(() => undefined);
       }
