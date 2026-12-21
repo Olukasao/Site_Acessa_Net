@@ -19,6 +19,8 @@ import {
   type WifiBand
 } from "./routerWifiRepository.js";
 
+import { STAFF_CUSTOMER_ID } from "./staff.js";
+
 export interface RouterWifiConfig {
   /** Liga a funcao para os clientes (ROUTER_WIFI_ENABLED=1). Desligada, a tela mostra "indisponivel" e nada e criado. */
   enabled: boolean;
@@ -55,6 +57,8 @@ const CHANGE_PER_CUSTOMER = { limit: 3, windowMs: 60 * 60_000 };
 const CHANGE_PER_CONTRACT = { limit: 5, windowMs: 24 * 60 * 60_000 };
 const CHANGE_PER_IP = { limit: 10, windowMs: 60 * 60_000 };
 const STATUS_PER_CONTRACT = { limit: 20, windowMs: 60 * 60_000 };
+/** Trocas pedidas pela equipe (Workspace): por contrato. O chat interno tambem limita por pessoa. */
+const STAFF_CHANGE_PER_CONTRACT = { limit: 8, windowMs: 60 * 60_000 };
 const REAUTH_FAILURES = { limit: 5, windowMs: 15 * 60_000, cooldownMs: 15 * 60_000 };
 
 /** Mensagens para o cliente, por codigo de erro do agente (o agente nunca manda texto livre para a tela). */
@@ -185,17 +189,34 @@ const failedWithoutCustomer = (job: RouterJobRecord) =>
   isChange(job) && !job.customerConfirmation && isFinalState(job.state) && job.state !== "completed" && job.errorCode !== "ACCEPTED_NOT_VERIFIED" && !NO_TICKET_CODES.includes(job.errorCode ?? "");
 
 export type StaffReadResult =
-  | { estado: "ok"; vendor: string; model: string; redes: string[]; sessaoOnline: boolean | null }
+  | { estado: "ok"; vendor: string; model: string; redes: string[]; sessaoOnline: boolean | null; podeTrocar: boolean; nomes: Record<string, string> }
   | { estado: "inacessivel" | "agente_offline" | "nao_suportado" };
 
 /** Resultado de uma leitura de status para a equipe: so o que ajuda o diagnostico (sem rede, senha, IP ou MAC). */
 export function staffReadResult(job: RouterJobRecord): StaffReadResult {
   if (job.state === "unsupported") return { estado: "nao_suportado" };
-  const r = job.result as { online?: boolean; vendor?: string | null; model?: string | null; management?: string; bands?: string[] } | null;
+  const r = job.result as { online?: boolean; vendor?: string | null; model?: string | null; management?: string; bands?: string[]; canChangePassword?: boolean; ssids?: Record<string, string> } | null;
   if (job.state === "completed" && r && r.management !== "unreachable" && r.management !== "offline") {
-    return { estado: "ok", vendor: r.vendor ?? "", model: r.model ?? "", redes: (r.bands ?? []).map((b) => b.replace("GHz", "")), sessaoOnline: typeof r.online === "boolean" ? r.online : null };
+    return {
+      estado: "ok",
+      vendor: r.vendor ?? "",
+      model: r.model ?? "",
+      redes: (r.bands ?? []).map((b) => b.replace("GHz", "")),
+      sessaoOnline: typeof r.online === "boolean" ? r.online : null,
+      // so "available" troca sozinho (modelo validado); em validacao/sem suporte a equipe usa o painel do roteador
+      podeTrocar: r.management === "available" && r.canChangePassword === true,
+      // nome das redes (nao e segredo; so aparece se o agente ja leu)
+      nomes: Object.fromEntries(Object.entries(r.ssids ?? {}).filter(([, v]) => typeof v === "string" && v).map(([k, v]) => [k.replace("GHz", ""), v]))
+    };
   }
   return { estado: "inacessivel" };
+}
+
+/** O agente so recebe o que precisa para trocar (ex.: os nomes novos), nunca quem pediu. */
+function agentParams(params: Record<string, unknown> | null) {
+  if (!params) return params;
+  const { requestedBy: _ignored, ...rest } = params;
+  return Object.keys(rest).length ? rest : null;
 }
 
 export function publicJob(job: RouterJobRecord): PublicRouterJob {
@@ -232,6 +253,104 @@ export function publicJob(job: RouterJobRecord): PublicRouterJob {
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
     finishedAt: job.finishedAt
+  };
+}
+
+/** Mensagens para a EQUIPE (Workspace): diretas, falando do roteador do cliente. */
+export const STAFF_ERROR_MESSAGES: Record<string, string> = {
+  ROUTER_OFFLINE: "O roteador do cliente está desconectado agora.",
+  ROUTER_UNSUPPORTED: "Este modelo de roteador não troca sozinho. Use o painel do roteador.",
+  ROUTER_REQUIRES_VALIDATION: "Este modelo ainda está em validação e não troca sozinho. Use o painel do roteador.",
+  ROUTER_UNREACHABLE: "Não conseguimos falar com o roteador agora. Tente de novo em alguns minutos.",
+  ROUTER_AUTH_FAILED: "O roteador recusou o acesso (a senha de administrador não é a padrão).",
+  ROUTER_NOT_IDENTIFIED: "Não identificamos o roteador deste contrato.",
+  SGP_UNAVAILABLE: "O SGP não respondeu. Tente de novo em alguns minutos.",
+  CONTRACT_NOT_FOUND: "Não achamos a conexão deste contrato no SGP.",
+  CONTRACT_SUSPENDED: "Contrato suspenso: não há serviço ativo para trocar.",
+  CONTRACT_CANCELED: "Contrato cancelado: não há serviço ativo para trocar.",
+  VERIFY_FAILED: "O roteador recebeu o pedido, mas não deu para conferir. Peça ao cliente para testar a senha nova.",
+  ACCEPTED_NOT_VERIFIED: "O roteador aceitou a senha nova (este modelo não deixa conferir). Peça ao cliente para testar.",
+  AGENT_UNAVAILABLE: "O serviço de troca está fora do ar agora. Tente de novo em alguns minutos.",
+  AGENT_TIMEOUT: "O roteador não respondeu a tempo. Peça ao cliente para testar a senha nova.",
+  AGENT_OFFLINE: "O serviço de troca está fora do ar agora. Tente de novo em alguns minutos.",
+  INTERNAL: "Não foi possível concluir agora."
+};
+
+const STAFF_STATE_MESSAGES: Record<RouterJobState, string> = {
+  pending: "Na fila...",
+  connecting: "Conectando ao roteador do cliente...",
+  authenticating: "Entrando no roteador...",
+  updating: "Aplicando a alteração...",
+  verifying: "Conferindo...",
+  completed: "Pronto!",
+  failed: "Não foi possível concluir.",
+  unsupported: "Este roteador não troca sozinho. Use o painel do roteador.",
+  unconfirmed: "Pedido enviado, mas o resultado não foi confirmado."
+};
+
+export interface StaffRouterJob {
+  id: string;
+  tipo: "senha" | "nome";
+  estado: RouterJobState;
+  terminou: boolean;
+  /** Conferido lendo de volta no roteador. */
+  conferido: boolean;
+  /** O roteador aceitou (conferido ou nao): o cliente ja foi avisado e a senha virou a "ultima senha" dele. */
+  aceito: boolean;
+  mensagem: string;
+  erro: string | null;
+  /** Falta a equipe dizer se o cliente conseguiu conectar (modelos que nao deixam conferir). */
+  perguntarSeConectou: boolean;
+  conectou: boolean | null;
+  chamado: string | null;
+  /** A troca nao funcionou: o chamado foi (ou esta sendo) aberto sozinho. */
+  abrindoChamado: boolean;
+  roteador: string | null;
+  nomes: Record<string, string> | null;
+  criadoEm: string;
+  terminouEm: string | null;
+}
+
+/** Tarefa vista pela equipe: nunca leva a senha, IP nem MAC. */
+export function staffJob(job: RouterJobRecord): StaffRouterJob {
+  const r = (job.result as { verified?: boolean; vendor?: string | null; model?: string | null } | null) ?? null;
+  const done = isFinalState(job.state);
+  const aceito = job.state === "completed" || job.errorCode === "ACCEPTED_NOT_VERIFIED";
+  const falhou = failedWithoutCustomer(job);
+  const what = job.kind === "change_ssid" ? "o nome" : "a senha";
+  const mensagem =
+    job.customerConfirmation === "not_connected"
+      ? job.ticketProtocol
+        ? `O cliente não conectou. Abrimos o chamado ${job.ticketProtocol}.`
+        : "O cliente não conectou. Estamos abrindo o chamado."
+      : job.customerConfirmation === "connected"
+        ? "Pronto! O cliente conectou com a senha nova."
+        : falhou && hasMemo(job)
+          ? `${job.errorCode ? STAFF_ERROR_MESSAGES[job.errorCode] ?? "" : ""} Não trocou ${what} sozinho: ${job.ticketProtocol ? `abrimos o chamado ${job.ticketProtocol}` : "estamos abrindo o chamado"}.`.trim()
+          : job.kind === "change_ssid" && job.state === "completed"
+            ? "Pronto! O nome das redes foi trocado e conferido. Os aparelhos do cliente vão precisar escolher a rede de novo."
+            : job.kind === "change_password" && job.state === "completed"
+              ? "Pronto! A senha foi trocada e conferida nas redes do cliente."
+              : job.errorCode
+                ? STAFF_ERROR_MESSAGES[job.errorCode] ?? STAFF_STATE_MESSAGES[job.state]
+                : STAFF_STATE_MESSAGES[job.state];
+  return {
+    id: job.id,
+    tipo: job.kind === "change_ssid" ? "nome" : "senha",
+    estado: job.state,
+    terminou: done,
+    conferido: done && job.state === "completed" && r?.verified === true,
+    aceito,
+    mensagem,
+    erro: job.errorCode,
+    perguntarSeConectou: awaitsCustomer(job),
+    conectou: job.customerConfirmation ? job.customerConfirmation === "connected" : null,
+    chamado: job.ticketProtocol,
+    abrindoChamado: isChange(job) && !job.ticketProtocol && falhou && hasMemo(job),
+    roteador: r?.vendor ? [r.vendor, r.model].filter(Boolean).join(" ") : null,
+    nomes: job.kind === "change_ssid" && job.params && typeof job.params.names === "object" ? (job.params.names as Record<string, string>) : null,
+    criadoEm: job.createdAt,
+    terminouEm: job.finishedAt
   };
 }
 
@@ -308,10 +427,12 @@ export class RouterWifiService {
   private async buildTicketDescription(job: RouterJobRecord, reason: string): Promise<string> {
     const when = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(job.finishedAt ?? job.updatedAt));
     const roteador = (job.result as { vendor?: string | null; model?: string | null } | null) ?? null;
+    const staff = job.customerId === STAFF_CUSTOMER_ID;
+    const by = staff && typeof job.params?.requestedBy === "string" ? ` (por ${job.params.requestedBy})` : "";
     if (job.kind === "change_ssid") {
       const names = (job.params?.names ?? {}) as Record<string, string>;
       return [
-        "Troca do NOME do Wi-Fi pedida pelo cliente na Central do Assinante.",
+        staff ? `Troca do NOME do Wi-Fi pedida pela equipe no Workspace${by}.` : "Troca do NOME do Wi-Fi pedida pelo cliente na Central do Assinante.",
         reason,
         ...Object.entries(names).map(([band, name]) => `Rede ${band.replace("GHz", " GHz")}: novo nome "${name}".`),
         roteador?.vendor ? `Roteador: ${[roteador.vendor, roteador.model].filter(Boolean).join(" ")}.` : "",
@@ -323,12 +444,12 @@ export class RouterWifiService {
     }
     const password = this.decryptFallback(await this.repo.getFallbackEnc(job.id));
     return [
-      "Troca de senha do Wi-Fi pedida pelo cliente na Central do Assinante.",
+      staff ? `Troca de senha do Wi-Fi pedida pela equipe no Workspace${by}.` : "Troca de senha do Wi-Fi pedida pelo cliente na Central do Assinante.",
       reason,
       `Redes: ${job.bands.map((b) => b.replace("GHz", " GHz")).join(" e ") || "—"}.`,
       roteador?.vendor ? `Roteador: ${[roteador.vendor, roteador.model].filter(Boolean).join(" ")}.` : "",
       `Tentativa automática em ${when}.`,
-      password ? `Nova senha escolhida pelo cliente: ${password}` : "A nova senha não ficou guardada: pedir ao cliente por telefone.",
+      password ? `Nova senha escolhida${staff ? "" : " pelo cliente"}: ${password}` : "A nova senha não ficou guardada: pedir ao cliente por telefone.",
       "Trocar a senha no roteador do cliente e avisar."
     ]
       .filter(Boolean)
@@ -454,6 +575,96 @@ export class RouterWifiService {
     return { estado: "agente_offline" };
   }
 
+  // ---------- trocas pedidas pela equipe (Workspace) ----------
+
+  /** Mesmas regras da Central, sem a senha da Central (quem pede e a equipe, ja autenticada no chat interno). */
+  private async staffPrecheck(contractId: string) {
+    if (!/^\d{1,12}$/.test(contractId)) throw new AppError(400, "VALIDATION_ERROR", "Contrato inválido.");
+    if (!this.availableFor(contractId)) throw new AppError(404, "WIFI_MANAGER_UNAVAILABLE", "A troca automática do Wi-Fi está desligada.");
+    if (!(await this.agentOnline())) throw new AppError(503, "WIFI_AGENT_OFFLINE", STAFF_ERROR_MESSAGES.AGENT_OFFLINE!);
+    await this.expire(true);
+    if (await this.repo.findOpenChange(contractId)) throw new AppError(409, "WIFI_CHANGE_IN_PROGRESS", "Já existe uma alteração em andamento neste roteador. Aguarde terminar.");
+    await this.consume(contractId, `router_wifi:staff:contract:${contractId}`, STAFF_CHANGE_PER_CONTRACT);
+  }
+
+  /** Quem pediu (nome do funcionario): fica so na Central, para o chamado de reserva; o agente nao recebe. */
+  private static staffParams(requestedBy: string | undefined) {
+    const name = String(requestedBy ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 80);
+    return name ? { requestedBy: name } : {};
+  }
+
+  /** Troca a senha das duas redes pedida pela equipe. O cliente e avisado (push e e-mail) como na Central. */
+  async staffChangePassword(input: { contractId: string; newPassword: string; requestedBy?: string | undefined }) {
+    const problem = validateWifiPassword(input.newPassword);
+    if (problem) throw new AppError(422, "INVALID_WIFI_PASSWORD", problem);
+    await this.staffPrecheck(input.contractId);
+    const secretEnc = publicEncrypt(
+      { key: this.publicKey!, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" },
+      Buffer.from(input.newPassword, "utf8")
+    ).toString("base64");
+    const job = await this.repo.create({
+      customerId: STAFF_CUSTOMER_ID,
+      contractId: input.contractId,
+      kind: "change_password",
+      bands: [...WIFI_BANDS],
+      secretEnc,
+      fallbackEnc: this.encryptFallback(input.newPassword),
+      params: RouterWifiService.staffParams(input.requestedBy)
+    });
+    return staffJob(job);
+  }
+
+  /** Troca o nome das duas redes ("{nome} 2.4" e "{nome} 5G") pedida pela equipe. */
+  async staffChangeName(input: { contractId: string; name: string; requestedBy?: string | undefined }) {
+    const problem = validateWifiBaseName(input.name);
+    if (problem) throw new AppError(422, "INVALID_WIFI_NAME", problem);
+    await this.staffPrecheck(input.contractId);
+    const job = await this.repo.create({
+      customerId: STAFF_CUSTOMER_ID,
+      contractId: input.contractId,
+      kind: "change_ssid",
+      bands: [...WIFI_BANDS],
+      secretEnc: null,
+      params: { names: buildWifiNames(input.name), ...RouterWifiService.staffParams(input.requestedBy) }
+    });
+    return staffJob(job);
+  }
+
+  /** Acompanhamento de uma troca pedida pela equipe (so as da equipe). */
+  async staffGetJob(jobId: string) {
+    await this.expire();
+    let job = await this.repo.findById(jobId);
+    if (!job || job.customerId !== STAFF_CUSTOMER_ID) throw new AppError(404, "RESOURCE_NOT_FOUND", "Solicitação não encontrada.");
+    if (isChange(job) && hasMemo(job) && !job.ticketProtocol && isFinalState(job.state)) {
+      await this.ensureFallbackTicket(jobId);
+      job = (await this.repo.findById(jobId)) ?? job;
+    }
+    return staffJob(job);
+  }
+
+  /** A equipe responde se o cliente conseguiu conectar (modelos que nao deixam conferir a senha). Nao conectou = chamado. */
+  async staffConfirm(input: { jobId: string; connected: boolean }) {
+    const job = await this.repo.findById(input.jobId);
+    if (!job || job.customerId !== STAFF_CUSTOMER_ID || job.kind !== "change_password") throw new AppError(404, "RESOURCE_NOT_FOUND", "Solicitação não encontrada.");
+    if (!awaitsCustomer(job)) throw new AppError(409, "WIFI_NOTHING_TO_CONFIRM", "Esta alteração não está esperando resposta.");
+    const done = await this.repo.confirm(job.id, STAFF_CUSTOMER_ID, input.connected ? "connected" : "not_connected", new Date());
+    if (!done) throw new AppError(409, "WIFI_ALREADY_CONFIRMED", "Esta alteração já foi respondida.");
+    if (!input.connected) {
+      const last = await this.repo.getLastPassword(job.contractId);
+      if (last?.jobId === job.id) await this.repo.deleteLastPassword(job.contractId);
+      const description = await this.buildTicketDescription(job, "A equipe informou que o cliente NÃO conseguiu conectar com a nova senha (o roteador tinha aceitado, mas não deu para conferir).");
+      try {
+        const ticket = await this.hooks?.openTicket({ customerId: STAFF_CUSTOMER_ID, contractId: job.contractId, description });
+        if (ticket) await this.repo.finishFallback(job.id, ticket.protocol);
+      } catch {
+        const fresh = await this.repo.findById(job.id);
+        return { job: staffJob(fresh ?? job), ticketOpened: false };
+      }
+    }
+    const fresh = await this.repo.findById(job.id);
+    return { job: staffJob(fresh ?? job), ticketOpened: !input.connected };
+  }
+
   /** Redes da ultima leitura concluida (sem criar tarefa). */
   async networks(customerId: string, contractId: string) {
     await this.ownership.assertContract(customerId, contractId);
@@ -542,7 +753,8 @@ export class RouterWifiService {
   async history(customerId: string, contractId: string) {
     await this.ownership.assertContract(customerId, contractId);
     if (!this.availableFor(contractId)) return { available: false, items: [], lastPassword: null };
-    const jobs = (await this.repo.listChanges(contractId, 10)).filter((j) => j.customerId === customerId);
+    // trocas feitas pela equipe no Workspace tambem aparecem para o titular (o roteador e dele)
+    const jobs = (await this.repo.listChanges(contractId, 10)).filter((j) => j.customerId === customerId || j.customerId === STAFF_CUSTOMER_ID);
     const last = await this.repo.getLastPassword(contractId);
     return {
       available: true,
@@ -555,11 +767,12 @@ export class RouterWifiService {
         done: isFinalState(j.state),
         message: publicJob(j).message,
         ticketProtocol: j.ticketProtocol,
+        byStaff: j.customerId === STAFF_CUSTOMER_ID,
         createdAt: j.createdAt,
         finishedAt: j.finishedAt
       })),
       // so informa que existe e quando foi; a senha so sai em revealLastPassword, depois de confirmar a senha da Central
-      lastPassword: last && last.customerId === customerId ? { setAt: last.setAt, bands: last.bands } : null
+      lastPassword: last && (last.customerId === customerId || last.customerId === STAFF_CUSTOMER_ID) ? { setAt: last.setAt, bands: last.bands } : null
     };
   }
 
@@ -570,7 +783,7 @@ export class RouterWifiService {
     await this.consume(input.contractId, `router_wifi:reveal:customer:${input.customerId}`, REVEAL_LIMIT);
     await this.reauth(input.cpfHash, input.currentPassword, input.contractId);
     const last = await this.repo.getLastPassword(input.contractId);
-    if (!last || last.customerId !== input.customerId) throw new AppError(404, "NO_LAST_PASSWORD", "Não há uma senha guardada para este contrato.");
+    if (!last || (last.customerId !== input.customerId && last.customerId !== STAFF_CUSTOMER_ID)) throw new AppError(404, "NO_LAST_PASSWORD", "Não há uma senha guardada para este contrato.");
     const password = this.decryptFallback(last.passwordEnc);
     if (!password) throw new AppError(410, "LAST_PASSWORD_UNREADABLE", "Não foi possível recuperar a senha guardada. Troque a senha de novo.");
     return { password, bands: last.bands, setAt: last.setAt };
@@ -604,7 +817,7 @@ export class RouterWifiService {
       jobs = await this.repo.claim(agentId, limit, new Date());
     }
     // O agente recebe so o contrato e o segredo cifrado; nada de cliente/CPF.
-    return jobs.map((job) => ({ id: job.id, contractId: job.contractId, kind: job.kind, bands: job.bands, secretEnc: job.secretEnc, params: job.params }));
+    return jobs.map((job) => ({ id: job.id, contractId: job.contractId, kind: job.kind, bands: job.bands, secretEnc: job.secretEnc, params: agentParams(job.params) }));
   }
 
   async report(jobId: string, body: unknown) {
@@ -716,7 +929,9 @@ export class RouterWifiService {
         confirmation: j.customerConfirmation,
         ticketProtocol: j.ticketProtocol,
         finishedAt: j.finishedAt,
-        confirmedAt: j.confirmedAt
+        confirmedAt: j.confirmedAt,
+        /** Pedida pela equipe no Workspace (nome de quem pediu), e nao pelo cliente na Central. */
+        byStaff: j.customerId === STAFF_CUSTOMER_ID ? (typeof j.params?.requestedBy === "string" ? j.params.requestedBy : "equipe") : null
       };
     });
   }

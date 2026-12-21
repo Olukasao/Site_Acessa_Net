@@ -5,7 +5,7 @@ import { supportCategories } from "../diagnosis/categories.js";
 import { addLocationLines, addObservationLine, addPreferredPeriodLine, preferredPeriodLabel, type PreferredPeriod } from "./preferredPeriod.js";
 import type { AppointmentProvider, BillingProvider, NetworkProvider, TicketProvider } from "../integrations/sgp/providers.js";
 import { mapSgpStatus, normalizeChamadoStatus } from "../integrations/sgp/statusMapper.js";
-import { mapSgpOsToCustomerVisit } from "../integrations/sgp/sgpMapper.js";
+import { findPhone, mapSgpContract, mapSgpOsToCustomerVisit, pickString } from "../integrations/sgp/sgpMapper.js";
 import type { InMemoryStore, TicketRecord } from "../repositories/inMemoryStore.js";
 import { randomId } from "../security/hash.js";
 import { OwnershipService } from "../security/ownership.js";
@@ -13,6 +13,7 @@ import type { TicketSummaryWithRaw } from "../integrations/sgp/providers.js";
 import type { SgpUraClient } from "../integrations/sgp/sgpClient.js";
 import { isUsableLocation, locationLinesForTicket } from "./locationService.js";
 import { formatBrazilianPhone, normalizeBrazilianPhone } from "../auth/cpf.js";
+import { STAFF_CUSTOMER_ID } from "../routerWifi/staff.js";
 
 /** Chamado fechado some do historico (listTickets) depois desses dias, contando do fechamento -- nao afeta chamado ainda ativo. */
 const TICKET_HISTORY_RETENTION_DAYS = 30;
@@ -45,7 +46,7 @@ export class SupportService {
     private readonly ticketProvider: TicketProvider,
     private readonly appointmentProvider: AppointmentProvider,
     private readonly billingProvider: BillingProvider,
-    sgpClient?: SgpUraClient
+    private readonly sgpClient?: SgpUraClient
   ) {
     this.ownership = new OwnershipService(store, sgpClient);
   }
@@ -128,6 +129,7 @@ export class SupportService {
    * Se ja ha chamado aberto no contrato, devolve o protocolo dele (nao abre outro).
    */
   async createWifiFollowUpTicket(input: { customerId: string; contractId: string; description: string }): Promise<{ protocol: string }> {
+    if (input.customerId === STAFF_CUSTOMER_ID) return this.createWifiStaffTicket(input);
     const contract = await this.ownership.assertContract(input.customerId, input.contractId);
     // Sempre abre um chamado PROPRIO: reaproveitar um chamado aberto (visita, por exemplo) perderia os dados da troca
     // (a equipe nunca veria o pedido) e a senha guardada seria apagada. A regra de "um chamado por vez" vale so para a triagem.
@@ -144,6 +146,31 @@ export class SupportService {
       customerName: customer?.name
     });
     this.store.recordAudit({ type: "TICKET_CREATED", customerId: input.customerId, metadata: { contractId: contract.id, wifiFollowUp: true } });
+    return { protocol: sgpTicket.protocol };
+  }
+
+  /**
+   * Troca pedida pela EQUIPE no Workspace (sem cliente logado): o contrato e o telefone vem direto do SGP pelo numero do contrato.
+   * So e chamado pela fila do Wi-Fi (customerId "staff"), nunca por uma rota do cliente.
+   */
+  private async createWifiStaffTicket(input: { contractId: string; description: string }): Promise<{ protocol: string }> {
+    if (!this.sgpClient) throw new AppError(503, "SGP_UNAVAILABLE", "SGP indisponivel.");
+    const contracts = await this.sgpClient.consultCustomerByContract(input.contractId);
+    const raw = contracts.find((item) => pickString(item, ["id", "id_contrato", "contratoId", "contrato_id", "idContrato", "contrato"]) === input.contractId) ?? contracts[0];
+    const contract = raw ? mapSgpContract(raw, STAFF_CUSTOMER_ID) : null;
+    if (!contract || contract.id !== input.contractId) throw new AppError(404, "RESOURCE_NOT_FOUND", "Contrato nao encontrado no SGP.");
+    const contactPhone = normalizeBrazilianPhone(findPhone(contracts) ?? "");
+    const customerName = pickString(raw!, ["cliente", "cliente_nome", "clienteNome", "nome", "razao", "razao_social", "razaoSocial", "nome_razaosocial"]) || undefined;
+    const title = supportCategories.find((item) => item.id === "router_password")?.title ?? "Troca de senha/nome do roteador";
+    const sgpTicket = await this.ticketProvider.createTicket({
+      contract,
+      categoryTitle: title,
+      description: contactPhone ? `${input.description}\nTelefone para contato: ${formatBrazilianPhone(contactPhone)}` : input.description,
+      classification: "TROCA_SENHA_ROTEADOR",
+      contactPhone: contactPhone ?? "",
+      customerName
+    });
+    this.store.recordAudit({ type: "TICKET_CREATED", customerId: STAFF_CUSTOMER_ID, metadata: { contractId: contract.id, wifiFollowUp: true, byStaff: true } });
     return { protocol: sgpTicket.protocol };
   }
 

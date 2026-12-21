@@ -369,6 +369,11 @@ export async function buildApp(container: AppContainer = createContainer()) {
       "GET /api/integracoes/wifi/trocas",
       /** Leitura somente-leitura do roteador do cliente pedida pela equipe no diagnostico do Workspace (mesmo token do feed de contratacoes). */
       "POST /api/integracoes/wifi/leitura",
+      /** Troca de senha/nome do Wi-Fi pedida pela equipe no Workspace (token proprio ROUTER_WIFI_STAFF_TOKEN, ver routerWifiRoutes.ts). */
+      "POST /api/integracoes/wifi/equipe/senha",
+      "POST /api/integracoes/wifi/equipe/nome",
+      "GET /api/integracoes/wifi/equipe/tarefas/:jobId",
+      "POST /api/integracoes/wifi/equipe/tarefas/:jobId/conectou",
       /** Dados de marketing obtidos pelo Wi-Fi publico, para o aviso da equipe no Workspace (mesmo token do feed de contratacoes). */
       "GET /api/integracoes/wifi/marketing",
       "GET /api/integracoes/marketing/resumo",

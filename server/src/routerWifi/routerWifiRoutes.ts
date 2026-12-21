@@ -57,6 +57,11 @@ const inventoryBody = z
   })
   .strict();
 const jobParams = z.object({ jobId: z.string().uuid() });
+const staffPasswordBody = z
+  .object({ contrato: z.string().regex(/^\d{1,12}$/), senha: z.string().min(1).max(200), por: z.string().max(80).optional() })
+  .strict();
+const staffNameBody = z.object({ contrato: z.string().regex(/^\d{1,12}$/), nome: z.string().min(1).max(60), por: z.string().max(80).optional() }).strict();
+const staffConfirmBody = z.object({ conectou: z.boolean() }).strict();
 
 /**
  * "Gerenciar meu Wi-Fi" na Central do Assinante.
@@ -169,6 +174,8 @@ export async function registerRouterWifiRoutes(app: FastifyInstance, container: 
     return out;
   });
 
+  registerStaffRoutes(app, container);
+
   const token = container.config.routerWifi.agentToken;
   if (!token || token.length < 32) return;
 
@@ -195,5 +202,55 @@ export async function registerRouterWifiRoutes(app: FastifyInstance, container: 
     requireAgent(request);
     const { jobId } = parseQuery(jobParams, request.params);
     return service.report(jobId, request.body);
+  });
+}
+
+/**
+ * Trocas pedidas pela EQUIPE no Workspace (aba Roteador do cliente), pelo chat interno com token proprio
+ * (ROUTER_WIFI_STAFF_TOKEN). Mesma fila, mesmo agente e mesmo aviso ao cliente da Central. A senha nunca vai para o log.
+ */
+function registerStaffRoutes(app: FastifyInstance, container: AppContainer) {
+  const staffToken = container.config.routerWifi.staffToken;
+  if (!staffToken || staffToken.length < 32) return;
+  const service = container.routerWifiService;
+  const requireStaff = (request: FastifyRequest) => {
+    const header = request.headers.authorization;
+    const provided = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!provided || !safeEqual(provided, staffToken)) throw new AppError(401, "STAFF_TOKEN_REQUIRED", "Token ausente ou invalido.");
+  };
+
+  app.post("/api/integracoes/wifi/equipe/senha", async (request, reply) => {
+    requireStaff(request);
+    const body = parseBody(staffPasswordBody, request.body);
+    const job = await service.staffChangePassword({ contractId: body.contrato, newPassword: body.senha, requestedBy: body.por });
+    request.log.info({ tag: "ROUTER_WIFI", jobId: job.id, contractId: body.contrato, byStaff: true }, "[ROUTER_WIFI] troca de senha pedida pela equipe");
+    reply.header("Cache-Control", "no-store");
+    reply.code(202);
+    return { job };
+  });
+
+  app.post("/api/integracoes/wifi/equipe/nome", async (request, reply) => {
+    requireStaff(request);
+    const body = parseBody(staffNameBody, request.body);
+    const job = await service.staffChangeName({ contractId: body.contrato, name: body.nome, requestedBy: body.por });
+    request.log.info({ tag: "ROUTER_WIFI", jobId: job.id, contractId: body.contrato, byStaff: true }, "[ROUTER_WIFI] troca de nome pedida pela equipe");
+    reply.code(202);
+    return { job };
+  });
+
+  app.get("/api/integracoes/wifi/equipe/tarefas/:jobId", async (request, reply) => {
+    requireStaff(request);
+    const { jobId } = parseQuery(jobParams, request.params);
+    reply.header("Cache-Control", "no-store");
+    return { job: await service.staffGetJob(jobId) };
+  });
+
+  app.post("/api/integracoes/wifi/equipe/tarefas/:jobId/conectou", async (request) => {
+    requireStaff(request);
+    const { jobId } = parseQuery(jobParams, request.params);
+    const body = parseBody(staffConfirmBody, request.body);
+    const out = await service.staffConfirm({ jobId, connected: body.conectou });
+    request.log.info({ tag: "ROUTER_WIFI", jobId, connected: body.conectou, ticketOpened: out.ticketOpened, byStaff: true }, "[ROUTER_WIFI] resposta da equipe");
+    return out;
   });
 }

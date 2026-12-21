@@ -131,6 +131,8 @@ export interface AppConfig {
     pilotContracts: string[];
     /** Contratos de teste (suporte): sem limite de tentativas, mesmo com a funcao aberta a todos. */
     testContracts: string[];
+    /** Token da equipe (ROUTER_WIFI_STAFF_TOKEN, 32+ caracteres): o chat interno pede trocas pelo Workspace. Sem ele as rotas nem existem. */
+    staffToken: string | undefined;
   };
   wifi: {
     /** Segredo compartilhado com o radius-bridge. Vazio = rota de autorizacao desligada. */
@@ -423,7 +425,8 @@ export function loadConfig(overrides: AppConfigOverrides = {}): AppConfig {
       agentToken: unwrapEnv(process.env.ROUTER_AGENT_TOKEN),
       agentPublicKey: unwrapEnv(process.env.ROUTER_AGENT_PUBLIC_KEY),
       pilotContracts: parseCsv(process.env.ROUTER_WIFI_PILOT_CONTRACTS ?? ""),
-      testContracts: parseCsv(process.env.ROUTER_WIFI_TEST_CONTRACTS ?? "")
+      testContracts: parseCsv(process.env.ROUTER_WIFI_TEST_CONTRACTS ?? ""),
+      staffToken: unwrapEnv(process.env.ROUTER_WIFI_STAFF_TOKEN)
     },
     wifi: {
       radiusToken: unwrapEnv(process.env.WIFI_RADIUS_TOKEN),

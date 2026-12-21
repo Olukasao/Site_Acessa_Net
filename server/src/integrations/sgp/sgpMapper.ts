@@ -147,7 +147,7 @@ export function mapSgpContract(contract: SgpContractRaw, customerId: string): Co
   return { id, customerId, addressLine, city, state, planName, status };
 }
 
-function findPhone(contracts: SgpContractRaw[]) {
+export function findPhone(contracts: SgpContractRaw[]) {
   for (const record of contracts) {
     const direct = pickStringDeep(record, [
       "celular",

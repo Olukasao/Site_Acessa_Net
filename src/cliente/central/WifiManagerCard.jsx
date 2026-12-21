@@ -317,7 +317,7 @@ export default function WifiManagerCard({ contract, embedded = false, onUnavaila
             {history.items.map((i) => (
               <li key={i.id} className={`is-${i.state}`}>
                 <strong>{KIND_LABEL[i.kind] ?? "Wi-Fi"}</strong>
-                <span>{fmtDate(i.finishedAt || i.createdAt)}</span>
+                <span>{fmtDate(i.finishedAt || i.createdAt)}{i.byStaff ? " · pela nossa equipe" : ""}</span>
                 <span>{i.kind === "change_ssid" && i.names ? `${i.names["2.4GHz"]} / ${i.names["5GHz"]}` : (i.bands ?? []).join(" e ")}</span>
                 <em>{i.state === "completed" ? "Concluída" : i.done ? (i.ticketProtocol ? `Chamado ${i.ticketProtocol}` : "Não concluída") : "Em andamento"}</em>
               </li>
