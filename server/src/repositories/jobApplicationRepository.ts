@@ -75,6 +75,10 @@ export interface JobApplicationRepository {
   list(filters: JobApplicationFilters): Promise<JobApplicationListResult>;
   update(input: UpdateJobApplicationInput): Promise<JobApplicationRecord | null>;
   countNew(): Promise<number>;
+  /** Apaga o currículo (dados + arquivo). true se existia. */
+  delete(id: number): Promise<boolean>;
+  /** LGPD: apaga os recebidos antes de `before`; devolve quantos saíram. */
+  purgeOlderThan(before: Date): Promise<number>;
 }
 
 type SqlParam = string | number | null;
@@ -233,6 +237,14 @@ export class SqliteJobApplicationRepository implements JobApplicationRepository 
       | undefined;
     return Number(row?.value ?? 0);
   }
+
+  async delete(id: number): Promise<boolean> {
+    return Number(this.db.prepare("DELETE FROM job_applications WHERE id = ?").run(id).changes) > 0;
+  }
+
+  async purgeOlderThan(before: Date): Promise<number> {
+    return Number(this.db.prepare("DELETE FROM job_applications WHERE created_at < ?").run(iso(before)).changes);
+  }
 }
 
 export class MysqlJobApplicationRepository implements JobApplicationRepository {
@@ -290,5 +302,15 @@ export class MysqlJobApplicationRepository implements JobApplicationRepository {
   async countNew(): Promise<number> {
     const [rows] = await this.pool.execute("SELECT COUNT(*) AS value FROM job_applications WHERE status = 'novo'");
     return Number((rows as CountRow[])[0]?.value ?? 0);
+  }
+
+  async delete(id: number): Promise<boolean> {
+    const [result] = await this.pool.execute("DELETE FROM job_applications WHERE id = ?", [id]);
+    return Number((result as { affectedRows?: number }).affectedRows ?? 0) > 0;
+  }
+
+  async purgeOlderThan(before: Date): Promise<number> {
+    const [result] = await this.pool.execute("DELETE FROM job_applications WHERE created_at < ?", [iso(before)]);
+    return Number((result as { affectedRows?: number }).affectedRows ?? 0);
   }
 }

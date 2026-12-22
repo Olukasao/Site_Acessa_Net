@@ -23,6 +23,8 @@ export type AdminPermission =
   | "localizacoes.review"
   /** Baixar o arquivo do curriculo (dado pessoal do candidato): so admin; cada download vai para a auditoria. */
   | "curriculos.download"
+  /** Excluir currículo de vez (LGPD: pedido do candidato ou limpeza manual). Só admin, vai para a auditoria. */
+  | "curriculos.delete"
   /** Painel de roteadores/Wi-Fi (so leitura). */
   | "roteadores.read";
 
@@ -46,7 +48,8 @@ const rolePermissions: Record<AdminRole, ReadonlySet<AdminPermission>> = {
     "avaliacoes.delete",
     "localizacoes.review",
     "roteadores.read",
-    "curriculos.download"
+    "curriculos.download",
+    "curriculos.delete"
   ]),
   editor: new Set([
     "avisos.read",

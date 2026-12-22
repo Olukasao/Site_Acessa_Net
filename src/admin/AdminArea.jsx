@@ -90,6 +90,7 @@ import {
 	  updateContractRequest,
 	  updateJobApplication,
 	  downloadJobApplicationFile,
+	  deleteJobApplication,
 	  updateNotice
 } from "./adminApi";
 import PageMeta from "../cliente/PageMeta";
@@ -2087,15 +2088,35 @@ function JobApplicationsPage({ admin, onChanged }) {
             setData((current) => current ? { ...current, items: current.items.map((item) => item.id === next.id ? next : item) } : current);
             void onChanged?.();
           }}
+          onDeleted={(id) => {
+            setSelected(null);
+            setData((current) => current ? { ...current, total: Math.max(0, (current.total || 1) - 1), items: current.items.filter((item) => item.id !== id) } : current);
+            void onChanged?.();
+          }}
         />
       ) : null}
     </div>
   );
 }
 
-function JobApplicationDetailModal({ admin, application, onClose, onUpdated }) {
+function JobApplicationDetailModal({ admin, application, onClose, onUpdated, onDeleted }) {
   const [downloading, setDownloading] = useState(false);
   const canDownload = can(admin, "curriculos.download");
+  const canDelete = can(admin, "curriculos.delete");
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDelete() {
+    if (!window.confirm(`Excluir de vez o currículo de ${application.name}? Os dados e o arquivo serão apagados e não dá para desfazer.`)) return;
+    setDeleting(true);
+    setError("");
+    try {
+      await deleteJobApplication(application.id);
+      onDeleted?.(application.id);
+    } catch (caughtError) {
+      setError(caughtError instanceof AdminApiError ? caughtError.message : "Não foi possível excluir o currículo.");
+      setDeleting(false);
+    }
+  }
   const [status, setStatus] = useState(application.status || "novo");
   const [adminNotes, setAdminNotes] = useState(application.adminNotes || "");
   const [saving, setSaving] = useState(false);
@@ -2160,6 +2181,11 @@ function JobApplicationDetailModal({ admin, application, onClose, onUpdated }) {
               }}
             >
               <Download size={16} /> {downloading ? "Baixando…" : "Baixar currículo"}
+            </button>
+          ) : null}
+          {canDelete ? (
+            <button type="button" className="admin-btn admin-btn-danger" disabled={deleting} onClick={handleDelete}>
+              <Trash2 size={16} /> {deleting ? "Excluindo…" : "Excluir currículo"}
             </button>
           ) : null}
         </div>

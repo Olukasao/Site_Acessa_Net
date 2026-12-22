@@ -50,6 +50,7 @@ async function start() {
     app.log.info(`site-acessanet-server ouvindo na porta ${container.config.port}`);
     startPushNotifier(container, app.log);
     startCrashRetention(container, app.log);
+    startJobApplicationRetention(container, app.log);
     startRouterWifiSweeper(container, app.log);
     setAppointmentSourceLogger(app.log);
   } catch (error) {
@@ -119,6 +120,23 @@ function startCrashRetention(container: ReturnType<typeof createContainer>, log:
       .catch((error) => log.warn({ tag: "CRASH", error: error instanceof Error ? error.message : "erro" }, "[CRASH] limpeza falhou"));
   };
   setTimeout(purge, 60_000).unref();
+  setInterval(purge, 24 * 60 * 60 * 1000).unref();
+}
+
+/** Currículos (LGPD): guarda 12 meses (JOB_APPLICATION_RETENTION_MONTHS) e apaga o resto uma vez por dia. O formulário avisa. */
+function startJobApplicationRetention(container: ReturnType<typeof createContainer>, log: { info: (o: Record<string, unknown>, m?: string) => void; warn: (o: Record<string, unknown>, m?: string) => void }) {
+  const months = Number(process.env.JOB_APPLICATION_RETENTION_MONTHS) > 0 ? Number(process.env.JOB_APPLICATION_RETENTION_MONTHS) : 12;
+  const purge = () => {
+    const before = new Date();
+    before.setUTCMonth(before.getUTCMonth() - months);
+    container.jobApplications
+      .purgeOlderThan(before)
+      .then((removed) => {
+        if (removed > 0) log.info({ tag: "CURRICULOS", removed, months }, "[CURRICULOS] currículos antigos apagados (LGPD)");
+      })
+      .catch((error) => log.warn({ tag: "CURRICULOS", error: error instanceof Error ? error.message : "erro" }, "[CURRICULOS] limpeza falhou"));
+  };
+  setTimeout(purge, 90_000).unref();
   setInterval(purge, 24 * 60 * 60 * 1000).unref();
 }
 

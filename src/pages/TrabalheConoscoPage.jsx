@@ -205,6 +205,11 @@ export default function TrabalheConoscoPage() {
 
                 {error && <p className="inst-form-error" role="alert">{error}</p>}
 
+                <p className="inst-note">
+                  Seu currículo fica guardado por até 12 meses para futuras vagas e depois é apagado automaticamente.
+                  Para pedir a exclusão antes disso, escreva para <a href="mailto:contato@acessanet.com">contato@acessanet.com</a>.
+                </p>
+
                 <button type="submit" className="btn btn--primary btn--block" disabled={status === "sending"}>
                   {status === "sending" ? (
                     <><Loader2 size={18} className="inst-spin" aria-hidden="true" /> Enviando…</>

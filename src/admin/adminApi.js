@@ -374,6 +374,11 @@ export async function fetchJobApplicationFile(id, retryOnUnauthorized = true) {
   return response.blob();
 }
 
+/** Exclui o currículo de vez (só admin; fica na auditoria). */
+export async function deleteJobApplication(id) {
+  return adminRequest(`/admin/api/job-applications/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 /** Baixa o arquivo original do currículo (só admin; o servidor registra cada download na auditoria). */
 export async function downloadJobApplicationFile(id, fallbackName = "curriculo", retryOnUnauthorized = true) {
   const { accessToken } = readAdminTokens();

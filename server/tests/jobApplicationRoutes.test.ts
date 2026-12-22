@@ -182,3 +182,58 @@ describe("download do curriculo", () => {
     await app.close();
   });
 });
+
+describe("exclusao de curriculo (LGPD)", () => {
+  async function tokenFor(app: Awaited<ReturnType<typeof buildApp>>, container: ReturnType<typeof testContainer>, role: "admin" | "editor" | "vendedor") {
+    const { hashPassword } = await import("../src/security/hash.js");
+    const email = `del-${role}@acessanet.test`;
+    await container.adminUsers.create({ id: `del_${role}`, email, name: `Admin ${role}`, passwordHash: await hashPassword("Senha-de-teste-123"), role });
+    const response = await app.inject({ method: "POST", url: "/admin/api/auth/login", payload: { email, password: "Senha-de-teste-123" }, remoteAddress: `10.8.0.${role.length}` });
+    expect(response.statusCode).toBe(200);
+    return `Bearer ${response.json().accessToken as string}`;
+  }
+
+  it("so admin exclui; some de vez e a auditoria guarda so o numero", async () => {
+    const container = testContainer();
+    const app = await buildApp(container);
+    const id = (await app.inject({ method: "POST", url: "/api/careers/applications", payload: payload() })).json().id as number;
+
+    const audits: Array<{ action: string; afterSnapshot?: Record<string, unknown> }> = [];
+    const record = container.adminAuditLog.record.bind(container.adminAuditLog);
+    container.adminAuditLog.record = async (input) => { audits.push(input); return record(input); };
+
+    for (const role of ["editor", "vendedor"] as const) {
+      const denied = await app.inject({ method: "DELETE", url: `/admin/api/job-applications/${id}`, headers: { authorization: await tokenFor(app, container, role) } });
+      expect(denied.statusCode).toBe(403);
+    }
+    expect(await container.jobApplications.findById(id)).not.toBeNull();
+
+    const admin = await tokenFor(app, container, "admin");
+    const ok = await app.inject({ method: "DELETE", url: `/admin/api/job-applications/${id}`, headers: { authorization: admin } });
+    expect(ok.statusCode).toBe(200);
+    expect(await container.jobApplications.findById(id)).toBeNull();
+    expect(await container.jobApplications.getFile(id)).toBeNull();
+    const entry = audits.find((item) => item.action === "DELETE_JOB_APPLICATION");
+    expect(entry?.afterSnapshot).toEqual({ applicationId: id });
+
+    const again = await app.inject({ method: "DELETE", url: `/admin/api/job-applications/${id}`, headers: { authorization: admin } });
+    expect(again.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("limpeza automatica apaga so os mais antigos que o corte", async () => {
+    const container = testContainer();
+    const app = await buildApp(container);
+    const oldId = (await app.inject({ method: "POST", url: "/api/careers/applications", payload: payload(), remoteAddress: "10.8.1.1" })).json().id as number;
+    const newId = (await app.inject({ method: "POST", url: "/api/careers/applications", payload: payload({ email: "joao@example.com" }), remoteAddress: "10.8.1.2" })).json().id as number;
+    const db = (container.jobApplications as unknown as { db: { prepare(sql: string): { run(...args: unknown[]): unknown } } }).db;
+    db.prepare("UPDATE job_applications SET created_at = ? WHERE id = ?").run("2024-01-10T12:00:00.000Z", oldId);
+
+    const cut = new Date();
+    cut.setUTCMonth(cut.getUTCMonth() - 12);
+    expect(await container.jobApplications.purgeOlderThan(cut)).toBe(1);
+    expect(await container.jobApplications.findById(oldId)).toBeNull();
+    expect(await container.jobApplications.findById(newId)).not.toBeNull();
+    await app.close();
+  });
+});

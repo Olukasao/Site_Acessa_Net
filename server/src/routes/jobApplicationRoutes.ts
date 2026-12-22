@@ -95,7 +95,7 @@ function resolveFile(name: string, base64: string) {
 async function recordAdminAction(
   request: FastifyRequest,
   container: AppContainer,
-  action: "VIEW_JOB_APPLICATIONS" | "VIEW_JOB_APPLICATION" | "UPDATE_JOB_APPLICATION" | "DOWNLOAD_JOB_APPLICATION",
+  action: "VIEW_JOB_APPLICATIONS" | "VIEW_JOB_APPLICATION" | "UPDATE_JOB_APPLICATION" | "DOWNLOAD_JOB_APPLICATION" | "DELETE_JOB_APPLICATION",
   afterSnapshot?: Record<string, unknown>
 ) {
   const admin = requireAdminAuth(request);
@@ -200,6 +200,18 @@ export async function registerJobApplicationRoutes(app: FastifyInstance, contain
       .header("Cache-Control", "no-store")
       .header("X-Content-Type-Options", "nosniff");
     return reply.send(file.data);
+  });
+
+  /** Exclui o currículo de vez (dados e arquivo). Só admin; a auditoria guarda só o número, não os dados apagados. */
+  app.delete("/admin/api/job-applications/:id", async (request) => {
+    const admin = requireAdminAuth(request);
+    requirePermission(admin.role, "curriculos.delete");
+    const { id } = parseParams(idParams, request.params);
+    if (!(await container.jobApplications.delete(id))) {
+      throw new AppError(404, "NOT_FOUND", "Currículo não encontrado.");
+    }
+    await recordAdminAction(request, container, "DELETE_JOB_APPLICATION", { applicationId: id });
+    return { ok: true };
   });
 
   app.patch("/admin/api/job-applications/:id", async (request) => {
