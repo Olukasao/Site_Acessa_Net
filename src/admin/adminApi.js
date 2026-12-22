@@ -374,6 +374,48 @@ export async function fetchJobApplicationFile(id, retryOnUnauthorized = true) {
   return response.blob();
 }
 
+/** Baixa o arquivo original do currículo (só admin; o servidor registra cada download na auditoria). */
+export async function downloadJobApplicationFile(id, fallbackName = "curriculo", retryOnUnauthorized = true) {
+  const { accessToken } = readAdminTokens();
+  let response;
+  try {
+    response = await fetch(buildUrl(`/admin/api/job-applications/${encodeURIComponent(id)}/download`), {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
+    });
+  } catch (error) {
+    throw new AdminApiError(0, "NETWORK_ERROR", "Não foi possível conectar à API AcessaNet.", {
+      cause: error instanceof Error ? error.message : String(error)
+    });
+  }
+
+  if (response.status === 401 && retryOnUnauthorized) {
+    const nextToken = await refreshAdminAccessToken();
+    if (nextToken) {
+      return downloadJobApplicationFile(id, fallbackName, false);
+    }
+  }
+
+  if (!response.ok) {
+    const error = getErrorPayload(await response.json().catch(() => null));
+    throw new AdminApiError(
+      response.status,
+      error.code || "REQUEST_FAILED",
+      error.message || "Não foi possível baixar o currículo.",
+      error.details
+    );
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fallbackName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export async function getPlanLeadsSummary() {
   return adminRequest("/admin/api/plan-leads/summary");
 }

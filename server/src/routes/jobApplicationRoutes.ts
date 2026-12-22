@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AppContainer } from "../container.js";
 import { requireAdminAuth } from "../auth/adminAuthenticate.js";
+import { requirePermission } from "../auth/adminPermissions.js";
 import { AppError } from "../errors.js";
 import { sha256 } from "../security/hash.js";
 import { parseBody, parseParams, parseQuery } from "./validation.js";
@@ -94,7 +95,7 @@ function resolveFile(name: string, base64: string) {
 async function recordAdminAction(
   request: FastifyRequest,
   container: AppContainer,
-  action: "VIEW_JOB_APPLICATIONS" | "VIEW_JOB_APPLICATION" | "UPDATE_JOB_APPLICATION",
+  action: "VIEW_JOB_APPLICATIONS" | "VIEW_JOB_APPLICATION" | "UPDATE_JOB_APPLICATION" | "DOWNLOAD_JOB_APPLICATION",
   afterSnapshot?: Record<string, unknown>
 ) {
   const admin = requireAdminAuth(request);
@@ -176,6 +177,26 @@ export async function registerJobApplicationRoutes(app: FastifyInstance, contain
       // Só exibição: o painel renderiza o PDF na página (pdf.js), sem botão de baixar. "inline" + no-store evitam que
       // o navegador trate a resposta como download ou guarde cópia em cache.
       .header("Content-Disposition", "inline")
+      .header("Cache-Control", "no-store")
+      .header("X-Content-Type-Options", "nosniff");
+    return reply.send(file.data);
+  });
+
+  /** Download de verdade (anexo): so quem tem "curriculos.download" (admin). Cada download fica na auditoria. */
+  app.get("/admin/api/job-applications/:id/download", async (request, reply) => {
+    const admin = requireAdminAuth(request);
+    requirePermission(admin.role, "curriculos.download");
+    const { id } = parseParams(idParams, request.params);
+    const file = await container.jobApplications.getFile(id);
+    if (!file) {
+      throw new AppError(404, "NOT_FOUND", "Currículo não encontrado.");
+    }
+    await recordAdminAction(request, container, "DOWNLOAD_JOB_APPLICATION", { applicationId: id });
+
+    const asciiName = file.fileName.replace(/[^\x20-\x7e]+/g, "_").replace(/["\\]/g, "_") || "curriculo";
+    reply
+      .header("Content-Type", file.fileMime)
+      .header("Content-Disposition", `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(file.fileName)}`)
       .header("Cache-Control", "no-store")
       .header("X-Content-Type-Options", "nosniff");
     return reply.send(file.data);

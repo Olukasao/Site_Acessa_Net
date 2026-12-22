@@ -141,3 +141,44 @@ describe("rotas admin de curriculos", () => {
     await app.close();
   });
 });
+
+describe("download do curriculo", () => {
+  async function tokenFor(app: Awaited<ReturnType<typeof buildApp>>, container: ReturnType<typeof testContainer>, role: "admin" | "editor" | "viewer" | "vendedor") {
+    const { hashPassword } = await import("../src/security/hash.js");
+    const email = `${role}@acessanet.test`;
+    await container.adminUsers.create({ id: `adm_${role}`, email, name: `Admin ${role}`, passwordHash: await hashPassword("Senha-de-teste-123"), role });
+    const response = await app.inject({ method: "POST", url: "/admin/api/auth/login", payload: { email, password: "Senha-de-teste-123" }, remoteAddress: `10.7.0.${role.length}` });
+    expect(response.statusCode).toBe(200);
+    return `Bearer ${response.json().accessToken as string}`;
+  }
+
+  it("so admin baixa, como anexo, e o download vai para a auditoria", async () => {
+    const container = testContainer();
+    const app = await buildApp(container);
+    const created = await app.inject({ method: "POST", url: "/api/careers/applications", payload: payload({ file: { name: "Currículo João.pdf", data: pdfBase64 } }) });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().id as number;
+
+    const actions: string[] = [];
+    const record = container.adminAuditLog.record.bind(container.adminAuditLog);
+    container.adminAuditLog.record = async (input) => { actions.push(input.action); return record(input); };
+
+    for (const role of ["editor", "viewer", "vendedor"] as const) {
+      const denied = await app.inject({ method: "GET", url: `/admin/api/job-applications/${id}/download`, headers: { authorization: await tokenFor(app, container, role) } });
+      expect(denied.statusCode).toBe(403);
+    }
+    expect(actions).not.toContain("DOWNLOAD_JOB_APPLICATION");
+
+    const admin = await tokenFor(app, container, "admin");
+    const ok = await app.inject({ method: "GET", url: `/admin/api/job-applications/${id}/download`, headers: { authorization: admin } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers["content-disposition"]).toContain("attachment;");
+    expect(ok.headers["content-disposition"]).toContain(`filename*=UTF-8''${encodeURIComponent("Currículo João.pdf")}`);
+    expect(ok.rawPayload.subarray(0, 4).toString()).toBe("%PDF");
+    expect(actions).toContain("DOWNLOAD_JOB_APPLICATION");
+
+    const missing = await app.inject({ method: "GET", url: "/admin/api/job-applications/999999/download", headers: { authorization: admin } });
+    expect(missing.statusCode).toBe(404);
+    await app.close();
+  });
+});

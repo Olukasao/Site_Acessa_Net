@@ -89,6 +89,7 @@ import {
 	  updateBugReport,
 	  updateContractRequest,
 	  updateJobApplication,
+	  downloadJobApplicationFile,
 	  updateNotice
 } from "./adminApi";
 import PageMeta from "../cliente/PageMeta";
@@ -235,7 +236,7 @@ const EVENT_LABELS = {
 
 /** Espelho so-de-leitura do mapa real (server/src/auth/adminPermissions.ts) -- so pra esconder/desabilitar botao na UI; o backend sempre revalida de verdade. */
 const ROLE_PERMISSIONS = {
-  admin: ["avisos.read", "avisos.create", "avisos.update", "avisos.delete", "avisos.publish", "contratacoes.read", "contratacoes.update", "usuarios.manage", "ranking.read", "marketing.manage", "avaliacoes.delete", "localizacoes.review", "roteadores.read"],
+  admin: ["avisos.read", "avisos.create", "avisos.update", "avisos.delete", "avisos.publish", "contratacoes.read", "contratacoes.update", "usuarios.manage", "ranking.read", "marketing.manage", "avaliacoes.delete", "localizacoes.review", "roteadores.read", "curriculos.download"],
   editor: ["avisos.read", "avisos.create", "avisos.update", "avisos.publish", "contratacoes.read", "contratacoes.update", "ranking.read", "localizacoes.review", "roteadores.read"],
   viewer: ["avisos.read"],
   vendedor: ["contratacoes.read", "contratacoes.update"]
@@ -519,7 +520,7 @@ export default function AdminArea() {
 	          ) : pageKey === "vendedores" ? (
 	            <SellersPage admin={admin} />
 	          ) : pageKey === "curriculos" ? (
-	            <JobApplicationsPage onChanged={refreshJobSummary} />
+	            <JobApplicationsPage admin={admin} onChanged={refreshJobSummary} />
 	          ) : pageKey === "chamados" ? (
 	            <ChamadosPage />
 	          ) : pageKey === "avaliacoes" ? (
@@ -1981,7 +1982,7 @@ function isViewableFileName(fileName) {
   return /\.(pdf|docx)$/i.test(String(fileName || ""));
 }
 
-function JobApplicationsPage({ onChanged }) {
+function JobApplicationsPage({ admin, onChanged }) {
   const [status, setStatus] = useState("novo");
   const [area, setArea] = useState("");
   const [search, setSearch] = useState("");
@@ -2078,6 +2079,7 @@ function JobApplicationsPage({ onChanged }) {
       <TablePager data={data} page={page} setPage={setPage} />
       {selected ? (
         <JobApplicationDetailModal
+          admin={admin}
           application={selected}
           onClose={() => setSelected(null)}
           onUpdated={(next) => {
@@ -2091,7 +2093,9 @@ function JobApplicationsPage({ onChanged }) {
   );
 }
 
-function JobApplicationDetailModal({ application, onClose, onUpdated }) {
+function JobApplicationDetailModal({ admin, application, onClose, onUpdated }) {
+  const [downloading, setDownloading] = useState(false);
+  const canDownload = can(admin, "curriculos.download");
   const [status, setStatus] = useState(application.status || "novo");
   const [adminNotes, setAdminNotes] = useState(application.adminNotes || "");
   const [saving, setSaving] = useState(false);
@@ -2138,6 +2142,26 @@ function JobApplicationDetailModal({ application, onClose, onUpdated }) {
           ) : (
             <span className="admin-cv-viewer-note">Este currículo está em formato DOC antigo ({application.fileName}) e não pode ser exibido na página; só PDF e DOCX.</span>
           )}
+          {canDownload ? (
+            <button
+              type="button"
+              className="admin-btn admin-btn-soft"
+              disabled={downloading}
+              onClick={async () => {
+                setDownloading(true);
+                setError("");
+                try {
+                  await downloadJobApplicationFile(application.id, application.fileName || `curriculo-${application.id}`);
+                } catch (caughtError) {
+                  setError(caughtError instanceof AdminApiError ? caughtError.message : "Não foi possível baixar o currículo.");
+                } finally {
+                  setDownloading(false);
+                }
+              }}
+            >
+              <Download size={16} /> {downloading ? "Baixando…" : "Baixar currículo"}
+            </button>
+          ) : null}
         </div>
         {viewing ? (
           <Suspense fallback={<p className="admin-cv-viewer-note">Carregando visualizador…</p>}>

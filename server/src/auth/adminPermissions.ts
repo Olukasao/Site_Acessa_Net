@@ -21,6 +21,8 @@ export type AdminPermission =
   | "avaliacoes.delete"
   /** Aprovar/recusar a localizacao da casa enviada pelo cliente (vira link de mapa na OS do SGP). */
   | "localizacoes.review"
+  /** Baixar o arquivo do curriculo (dado pessoal do candidato): so admin; cada download vai para a auditoria. */
+  | "curriculos.download"
   /** Painel de roteadores/Wi-Fi (so leitura). */
   | "roteadores.read";
 
@@ -43,7 +45,8 @@ const rolePermissions: Record<AdminRole, ReadonlySet<AdminPermission>> = {
     "marketing.manage",
     "avaliacoes.delete",
     "localizacoes.review",
-    "roteadores.read"
+    "roteadores.read",
+    "curriculos.download"
   ]),
   editor: new Set([
     "avisos.read",
