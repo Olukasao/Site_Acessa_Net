@@ -41,6 +41,7 @@ import { registerContractRequestRoutes } from "./routes/contractRequestRoutes.js
 import { registerAdminMarketingRoutes } from "./routes/adminMarketingRoutes.js";
 import { registerMarketingFeedRoutes } from "./routes/marketingFeedRoutes.js";
 import { registerChamadosFeedRoutes } from "./routes/chamadosFeedRoutes.js";
+import { registerNetworkIncidentFeedRoutes } from "./routes/networkIncidentFeedRoutes.js";
 import { registerAdminSellerRoutes } from "./routes/adminSellerRoutes.js";
 import { registerWifiRoutes } from "./wifi/wifiRoutes.js";
 import { registerRouterWifiRoutes } from "./routerWifi/routerWifiRoutes.js";
@@ -386,6 +387,8 @@ export async function buildApp(container: AppContainer = createContainer()) {
       "GET /api/integracoes/marketing/chamados/:protocol",
       /** Aviso no celular do cliente quando o atendente abre/responde o chat (token proprio CHAT_PUSH_TOKEN, ver chatPushRoutes.ts). */
       "POST /api/integracoes/atendimento/push",
+      /** Quedas em massa por caixa/bairro enviadas pelo chat interno (token proprio, ver networkIncidentFeedRoutes.ts). */
+      "PUT /api/integracoes/rede/quedas",
       /** Agente interno de roteadores (token proprio ROUTER_AGENT_TOKEN, ver routerWifi/routerWifiRoutes.ts). */
       "POST /api/internal/router-agent/claim",
       "POST /api/internal/router-agent/jobs/:jobId",
@@ -461,6 +464,7 @@ export async function buildApp(container: AppContainer = createContainer()) {
   await registerAdminMarketingRoutes(app, container);
   await registerMarketingFeedRoutes(app, container);
   await registerChamadosFeedRoutes(app, container);
+  await registerNetworkIncidentFeedRoutes(app, container);
   await registerAdminSellerRoutes(app, container);
   await registerWifiRoutes(app, container);
   await registerRouterWifiRoutes(app, container);

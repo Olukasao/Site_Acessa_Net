@@ -42,6 +42,18 @@ export interface UpsertNetworkIncidentInput {
   mappingStatus: NetworkIncidentMappingStatus;
   /** external_client_contract_id ja deduplicados (ver ponRosterService) -- substitui a associacao ativa anterior por completo. */
   contracts: string[];
+  /** Quem detectou: OLT_CLOUD (padrao, sync deste servidor) ou WORKSPACE (queda por caixa/bairro enviada pelo chat interno). */
+  source?: string;
+  /** PON_OUTAGE (padrao), CTO_OUTAGE ou AREA_OUTAGE. */
+  type?: string;
+}
+
+/** Fontes empurradas de fora (o chat interno manda a lista a cada minuto): sem atualizacao recente, o aviso deixa de valer. */
+export const PUSHED_INCIDENT_SOURCE = "WORKSPACE";
+export const PUSHED_INCIDENT_TTL_MS = 10 * 60_000;
+export function incidentStillValid(record: NetworkIncidentRecord, now = Date.now()): boolean {
+  if (record.source !== PUSHED_INCIDENT_SOURCE) return true;
+  return now - record.updatedAt.getTime() <= PUSHED_INCIDENT_TTL_MS;
 }
 
 /**
@@ -55,8 +67,8 @@ export interface UpsertNetworkIncidentInput {
 export interface NetworkIncidentRepository {
   /** Dedup por external_alert_id (regra 17): atualiza se existir, cria se nao. */
   upsertActive(input: UpsertNetworkIncidentInput): Promise<NetworkIncidentRecord>;
-  /** Resolve (RESOLVED + ended_at) todo incidente ACTIVE cujo external_alert_id nao esteja na lista (ainda ativo segundo o ultimo sync). */
-  resolveMissing(activeExternalAlertIds: string[]): Promise<void>;
+  /** Resolve (RESOLVED + ended_at) todo incidente ACTIVE DA FONTE informada (padrao OLT_CLOUD) cujo external_alert_id nao esteja na lista. */
+  resolveMissing(activeExternalAlertIds: string[], source?: string): Promise<void>;
   /** Consulta rapida local usada pela Central (regra 31) -- nunca chama a OLT Cloud na hora da requisicao do cliente. */
   findActiveByContract(contractId: string): Promise<NetworkIncidentRecord | null>;
   listActive(): Promise<NetworkIncidentRecord[]>;
@@ -137,6 +149,8 @@ function insertValues(id: string, input: UpsertNetworkIncidentInput, now: string
   return [
     id,
     input.externalAlertId,
+    input.source ?? "OLT_CLOUD",
+    input.type ?? "PON_OUTAGE",
     input.oltId,
     input.oltName,
     input.slot,
@@ -182,7 +196,7 @@ export class SqliteNetworkIncidentRepository implements NetworkIncidentRepositor
         .prepare(
           `INSERT INTO network_incidents
             (id, external_alert_id, source, type, status, olt_id, olt_name, slot, pon, pon_id, started_at, affected_devices_count, total_devices_count, mapped_contracts_count, unmapped_equipment_count, mapping_status, created_at, updated_at)
-           VALUES (?, ?, 'OLT_CLOUD', 'PON_OUTAGE', 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(...insertValues(id, input, now));
     }
@@ -200,11 +214,11 @@ export class SqliteNetworkIncidentRepository implements NetworkIncidentRepositor
     return updated;
   }
 
-  async resolveMissing(activeExternalAlertIds: string[]): Promise<void> {
+  async resolveMissing(activeExternalAlertIds: string[], source = "OLT_CLOUD"): Promise<void> {
     const now = iso(new Date());
     const rows = this.db
-      .prepare("SELECT id, external_alert_id FROM network_incidents WHERE status = 'ACTIVE'")
-      .all() as Array<{ id: string; external_alert_id: string }>;
+      .prepare("SELECT id, external_alert_id FROM network_incidents WHERE status = 'ACTIVE' AND source = ?")
+      .all(source) as Array<{ id: string; external_alert_id: string }>;
 
     const activeSet = new Set(activeExternalAlertIds);
     for (const row of rows) {
@@ -215,15 +229,14 @@ export class SqliteNetworkIncidentRepository implements NetworkIncidentRepositor
   }
 
   async findActiveByContract(contractId: string): Promise<NetworkIncidentRecord | null> {
-    const row = this.db
+    const rows = this.db
       .prepare(
         `SELECT ni.* FROM network_incidents ni
          JOIN network_incident_contracts nic ON nic.incident_id = ni.id
-         WHERE nic.contract_id = ? AND ni.status = 'ACTIVE'
-         LIMIT 1`
+         WHERE nic.contract_id = ? AND ni.status = 'ACTIVE'`
       )
-      .get(contractId) as IncidentRow | undefined;
-    return row ? fromRow(row) : null;
+      .all(contractId) as unknown as IncidentRow[];
+    return rows.map(fromRow).find((record) => incidentStillValid(record)) ?? null;
   }
 
   async listActive(): Promise<NetworkIncidentRecord[]> {
@@ -273,7 +286,7 @@ export class MysqlNetworkIncidentRepository implements NetworkIncidentRepository
       await this.pool.execute(
         `INSERT INTO network_incidents
           (id, external_alert_id, source, type, status, olt_id, olt_name, slot, pon, pon_id, started_at, affected_devices_count, total_devices_count, mapped_contracts_count, unmapped_equipment_count, mapping_status, created_at, updated_at)
-         VALUES (?, ?, 'OLT_CLOUD', 'PON_OUTAGE', 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         insertValues(id, input, now)
       );
     }
@@ -290,9 +303,9 @@ export class MysqlNetworkIncidentRepository implements NetworkIncidentRepository
     return updated;
   }
 
-  async resolveMissing(activeExternalAlertIds: string[]): Promise<void> {
+  async resolveMissing(activeExternalAlertIds: string[], source = "OLT_CLOUD"): Promise<void> {
     const now = iso(new Date());
-    const [rows] = await this.pool.execute("SELECT id, external_alert_id FROM network_incidents WHERE status = 'ACTIVE'");
+    const [rows] = await this.pool.execute("SELECT id, external_alert_id FROM network_incidents WHERE status = 'ACTIVE' AND source = ?", [source]);
     const activeSet = new Set(activeExternalAlertIds);
 
     for (const row of rows as Array<{ id: string; external_alert_id: string }>) {
@@ -306,12 +319,10 @@ export class MysqlNetworkIncidentRepository implements NetworkIncidentRepository
     const [rows] = await this.pool.execute(
       `SELECT ni.* FROM network_incidents ni
        JOIN network_incident_contracts nic ON nic.incident_id = ni.id
-       WHERE nic.contract_id = ? AND ni.status = 'ACTIVE'
-       LIMIT 1`,
+       WHERE nic.contract_id = ? AND ni.status = 'ACTIVE'`,
       [contractId]
     );
-    const row = (rows as IncidentRow[])[0];
-    return row ? fromRow(row) : null;
+    return (rows as IncidentRow[]).map(fromRow).find((record) => incidentStillValid(record)) ?? null;
   }
 
   async listActive(): Promise<NetworkIncidentRecord[]> {

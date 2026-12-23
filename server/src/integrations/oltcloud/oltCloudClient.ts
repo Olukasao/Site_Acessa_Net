@@ -27,6 +27,9 @@ export interface OltCloudRequestLogEntry {
 
 export type OltCloudLogger = (entry: OltCloudRequestLogEntry) => void;
 
+const RECENT_ALERTS_PAGE_SIZE = 500;
+const RECENT_ALERT_PAGES = 2;
+
 /** page_size enviado em equipment/list -- alto o suficiente pra reduzir chamadas, dentro do que a API aceitar. */
 const EQUIPMENT_PAGE_SIZE = 1000;
 /** Guarda de seguranca contra loop infinito de paginacao (next apontando pra si mesmo, bug na API, etc). */
@@ -48,9 +51,26 @@ export class OltCloudClient {
     }
   }
 
+  /**
+   * A OLT Cloud lista os alertas do mais ANTIGO para o mais novo (dezenas de milhares). Ler so a
+   * primeira pagina devolvia alertas de anos atras, todos encerrados -- por isso nenhuma queda ativa
+   * era achada. Le a contagem e busca as ultimas paginas (~1000 alertas mais novos, cerca de 2 semanas).
+   */
   async listAlerts(): Promise<Record<string, unknown>[]> {
-    const response = await this.get<unknown>("/api/v2/ftth/alert/list");
-    return normalizeList(response, ["data", "alerts", "items", "results"]);
+    const path = "/api/v2/ftth/alert/list";
+    const keys = ["data", "alerts", "items", "results"];
+    const probe = await this.get<unknown>(`${path}?page_size=1`);
+    const total = probe && typeof probe === "object" && !Array.isArray(probe) ? Number((probe as { count?: unknown }).count) : NaN;
+    if (!Number.isFinite(total) || total <= 1) {
+      return total === 1 || !Number.isFinite(total) ? normalizeList(probe, keys) : [];
+    }
+    const last = Math.max(1, Math.ceil(total / RECENT_ALERTS_PAGE_SIZE));
+    const pages: number[] = [];
+    for (let page = Math.max(1, last - RECENT_ALERT_PAGES + 1); page <= last; page++) pages.push(page);
+    const responses = await Promise.all(
+      pages.map((page) => this.get<unknown>(`${path}?page_size=${RECENT_ALERTS_PAGE_SIZE}&page=${page}`))
+    );
+    return responses.flatMap((response) => normalizeList(response, keys));
   }
 
   async getClientDeviceAlert(query: {
