@@ -123,6 +123,12 @@ export interface AppConfig {
   marketingFeed: {
     token: string | undefined;
   };
+  /** Aviso no Telegram quando o servidor do escritorio para de dar sinal. Desligado sem o token do bot e o destino. */
+  vigia: {
+    dir: string;
+    botToken: string | undefined;
+    chatIds: string[];
+  };
   /** Gerenciar meu Wi-Fi (troca de senha do roteador pelo agente interno). Ver src/routerWifi e server/router-agent. */
   routerWifi: {
     enabled: boolean;
@@ -412,6 +418,11 @@ export function loadConfig(overrides: AppConfigOverrides = {}): AppConfig {
     },
     marketingFeed: {
       token: unwrapEnv(process.env.MARKETING_FEED_TOKEN)
+    },
+    vigia: {
+      dir: path.join(serverRoot, "data", "vigia"),
+      botToken: unwrapEnv(process.env.VIGIA_TELEGRAM_BOT_TOKEN),
+      chatIds: (unwrapEnv(process.env.VIGIA_TELEGRAM_CHAT_IDS) ?? "").split(",").map((id) => id.trim()).filter(Boolean)
     },
     chat: {
       tokenSecret: unwrapEnv(process.env.CHAT_TOKEN_SECRET),

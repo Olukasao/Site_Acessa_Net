@@ -42,6 +42,7 @@ import { registerAdminMarketingRoutes } from "./routes/adminMarketingRoutes.js";
 import { registerMarketingFeedRoutes } from "./routes/marketingFeedRoutes.js";
 import { registerChamadosFeedRoutes } from "./routes/chamadosFeedRoutes.js";
 import { registerNetworkIncidentFeedRoutes } from "./routes/networkIncidentFeedRoutes.js";
+import { registerVmVigiaRoutes } from "./routes/vmVigiaRoutes.js";
 import { registerAdminSellerRoutes } from "./routes/adminSellerRoutes.js";
 import { registerWifiRoutes } from "./wifi/wifiRoutes.js";
 import { registerRouterWifiRoutes } from "./routerWifi/routerWifiRoutes.js";
@@ -389,6 +390,8 @@ export async function buildApp(container: AppContainer = createContainer()) {
       "POST /api/integracoes/atendimento/push",
       /** Quedas em massa por caixa/bairro enviadas pelo chat interno (token proprio, ver networkIncidentFeedRoutes.ts). */
       "PUT /api/integracoes/rede/quedas",
+      /** "Estou vivo" do servidor do escritorio, um por minuto (mesmo token, ver vmVigiaRoutes.ts). */
+      "POST /api/integracoes/vigia/sinal",
       /** Agente interno de roteadores (token proprio ROUTER_AGENT_TOKEN, ver routerWifi/routerWifiRoutes.ts). */
       "POST /api/internal/router-agent/claim",
       "POST /api/internal/router-agent/jobs/:jobId",
@@ -465,6 +468,7 @@ export async function buildApp(container: AppContainer = createContainer()) {
   await registerMarketingFeedRoutes(app, container);
   await registerChamadosFeedRoutes(app, container);
   await registerNetworkIncidentFeedRoutes(app, container);
+  await registerVmVigiaRoutes(app, container);
   await registerAdminSellerRoutes(app, container);
   await registerWifiRoutes(app, container);
   await registerRouterWifiRoutes(app, container);

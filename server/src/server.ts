@@ -52,6 +52,7 @@ async function start() {
     startCrashRetention(container, app.log);
     startJobApplicationRetention(container, app.log);
     startRouterWifiSweeper(container, app.log);
+    startVmVigia(container, app.log);
     setAppointmentSourceLogger(app.log);
   } catch (error) {
     app.log.error(error);
@@ -151,5 +152,15 @@ function startRouterWifiSweeper(container: ReturnType<typeof createContainer>, l
       .sweepFallbacks()
       .then((opened) => opened && log.info({ tag: "ROUTER_WIFI", pending: opened }, "[ROUTER_WIFI] chamados de troca que nao funcionou tratados"))
       .catch((error) => log.warn({ tag: "ROUTER_WIFI", error: error instanceof Error ? error.message : "erro" }, "[ROUTER_WIFI] varredura falhou"));
+  setInterval(run, 60_000).unref();
+}
+
+/** Servidor do escritorio: confere a cada minuto se o "estou vivo" continua chegando. O estado fica em disco (o processo e reciclado). */
+function startVmVigia(container: ReturnType<typeof createContainer>, log: { warn: (o: Record<string, unknown>, m?: string) => void }) {
+  const vigia = container.vmVigia;
+  if (!vigia) return;
+  const run = () =>
+    void vigia.verificar().catch((error) => log.warn({ tag: "VIGIA", error: error instanceof Error ? error.message : "erro" }, "[VIGIA] verificacao falhou"));
+  setTimeout(run, 20_000).unref();
   setInterval(run, 60_000).unref();
 }

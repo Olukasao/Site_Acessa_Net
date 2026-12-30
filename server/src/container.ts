@@ -1,3 +1,4 @@
+import { VmVigia, createTelegramSend } from "./vigia/vmVigia.js";
 import { InMemoryRateLimiter } from "./auth/rateLimiter.js";
 import { TokenService } from "./auth/tokenService.js";
 import { LocalPasswordAuthService } from "./auth/localPasswordAuthService.js";
@@ -204,6 +205,8 @@ export interface AppContainer {
   contractRequestForwarder: ContractRequestForwarder;
   /** Incidentes PON_OUTAGE persistidos (alert/list pon_loss -> equipment/list -> external_client_contract_id) -- ver ponOutageSyncService.ts. Tabela sempre existe; so e alimentada quando oltCloud esta configurado (ver server.ts). */
   networkIncidents: NetworkIncidentRepository;
+  /** null = aviso no celular desligado (sem Telegram configurado). */
+  vmVigia: VmVigia | null;
   /** Integracao OLT Cloud (somente leitura) -- undefined quando OLTCLOUD_BASE_URL/OLTCLOUD_TOKEN nao estao configurados. */
   oltCloud:
     | {
@@ -488,6 +491,8 @@ export function createContainer(configOverrides: AppConfigOverrides = {}): AppCo
   const bugReportService = new BugReportService(bugReports, store, authProfiles, rateLimiter, sgpClient);
   const paymentPromiseService = new PaymentPromiseService(providers.billing, centralActivityService, rateLimiter);
 
+  const telegram = createTelegramSend(config.vigia);
+
   return {
     config,
     store,
@@ -536,6 +541,7 @@ export function createContainer(configOverrides: AppConfigOverrides = {}): AppCo
     wifi,
     contractRequestForwarder: new NoopContractRequestForwarder(),
     networkIncidents,
+    vmVigia: telegram ? new VmVigia({ dir: config.vigia.dir, send: telegram }) : null,
     oltCloud,
     acessanetConnect,
     clientRegionResolver,
